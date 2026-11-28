@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Prisma } from '../../generated/prisma/client';
 import {
   publicUserSelect,
   userRepository,
@@ -162,6 +163,29 @@ describe('UserRepository', () => {
       prisma.$transaction.mockResolvedValue([{ count: 0 }, { count: 0 }, { count: 0 }]);
 
       expect(await userRepository.deleteUserWithContent(7)).toBe(false);
+    });
+
+    it('runs the transaction again, with new queries, after a deadlock', async () => {
+      prisma.$transaction
+        .mockRejectedValueOnce(
+          new Prisma.PrismaClientKnownRequestError('Transaction failed due to a deadlock', {
+            code: 'P2034',
+            clientVersion: 'test',
+          }),
+        )
+        .mockResolvedValue([{ count: 0 }, { count: 1 }, { count: 1 }]);
+
+      expect(await userRepository.deleteUserWithContent(7)).toBe(true);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+      expect(prisma.user.deleteMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not run the transaction again after other errors', async () => {
+      const error = new Error('Connection lost');
+      prisma.$transaction.mockRejectedValue(error);
+
+      await expect(userRepository.deleteUserWithContent(7)).rejects.toBe(error);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
   });
 });

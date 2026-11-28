@@ -1,5 +1,6 @@
 import { prisma } from '../config/db';
 import { UserCreateInput, UserGetPayload, UserSelect } from '../generated/prisma/models';
+import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
 
 /**
  * Allowlist of user fields that may be returned to API clients.
@@ -115,14 +116,20 @@ export class UserRepository {
    * - the assignments they made to other users' memos, and their own assignments to them,
    * - their refresh tokens, through the foreign key's cascade.
    * Tags stay, as other memos may use them. Returns false if the user was already gone.
+   *
+   * When an author and a user assigned to one of their memos are deleted at the same time,
+   * both transactions lock the same assignments, and the database can roll one of them back
+   * as a deadlock (Prisma's P2034). That one is then run again.
    */
   async deleteUserWithContent(id: number): Promise<boolean> {
-    const [, , { count }] = await prisma.$transaction([
-      prisma.memo.deleteMany({ where: { authorId: id } }),
-      prisma.memoOnUser.deleteMany({ where: { OR: [{ userId: id }, { assignedById: id }] } }),
-      // deleteMany doesn't throw when a concurrent request already deleted the user.
-      prisma.user.deleteMany({ where: { id } }),
-    ]);
+    const [, , { count }] = await retryOnWriteConflict(() =>
+      prisma.$transaction([
+        prisma.memo.deleteMany({ where: { authorId: id } }),
+        prisma.memoOnUser.deleteMany({ where: { OR: [{ userId: id }, { assignedById: id }] } }),
+        // deleteMany doesn't throw when a concurrent request already deleted the user.
+        prisma.user.deleteMany({ where: { id } }),
+      ]),
+    );
     return count === 1;
   }
 }
