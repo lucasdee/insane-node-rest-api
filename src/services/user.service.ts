@@ -6,7 +6,7 @@ import jwt, { JwtPayload } from 'jsonwebtoken';
 import { userRepository } from '../repositories/user.repository';
 import { tokenRepository } from '../repositories/token.repository';
 import { LoginRequest, RegisterRequest } from '../dtos/auth.dto';
-import { AuthError, ConflictError, ForbiddenError } from '../errors';
+import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../errors';
 import { AuthTokens } from './types';
 import { User, UserSummary } from '../dtos/user.dto';
 import { Role } from '../generated/prisma/enums';
@@ -182,6 +182,26 @@ export class UserService {
     }
 
     await tokenRepository.revokeExpiredTokens();
+  }
+
+  /**
+   * Deletes the user's account after checking their password, with their memos and
+   * every assignment they made or have; see `userRepository.deleteUserWithContent`.
+   * A wrong password is a ForbiddenError (403), not an AuthError: the caller is signed
+   * in, and a 401 would make clients refresh their token and retry.
+   */
+  async deleteAccount(userId: number, password: string): Promise<void> {
+    assertPasswordFitsBcrypt(password);
+
+    const user = await userRepository.findCredentialsById(userId);
+    // Run bcrypt even when the user is gone, like login does (see DUMMY_PASSWORD_HASH).
+    const match = await bcrypt.compare(password, user?.password ?? DUMMY_PASSWORD_HASH);
+    if (!user) throw new NotFoundError('User not found');
+    if (!match) throw new ForbiddenError('Incorrect password');
+
+    if (!(await userRepository.deleteUserWithContent(userId))) {
+      throw new NotFoundError('User not found');
+    }
   }
 
   async getUser(id: number): Promise<User | null> {

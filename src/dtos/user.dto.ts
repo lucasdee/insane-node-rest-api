@@ -31,3 +31,15 @@ export class UserSummary {
   @Example('John Doe')
   displayName?: string | null;
 }
+
+/** Confirms deleting your own account. */
+export class DeleteAccountRequest {
+  /**
+   * Your current password.
+   * @isString Please provide a valid password
+   * @minLength 1 Please provide a password that is at least 1 character long
+   * @maxLength 72 Please provide a password that is at most 72 characters long
+   */
+  @Example('secret123')
+  password!: string;
+}

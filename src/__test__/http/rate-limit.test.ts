@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
+import { bearer } from '../helpers/tokens';
 
 // Rate limiting is off for the other test files (see vitest.config.mts). The limiters are
 // created when app.ts is imported, so the settings must be in place before that import:
@@ -65,5 +66,25 @@ describe('rate limits on the auth endpoints', () => {
       const res = await request(app).get('/users/me').set('X-Forwarded-For', '10.0.3.1');
       expect(res.status).toBe(401);
     }
+  });
+});
+
+describe('rate limit on account deletion', () => {
+  // Signed in, so the limiter is reached; the empty body is then rejected with 422.
+  const deleteAccount = (ip: string) =>
+    request(app)
+      .delete('/users/me')
+      .set('X-Forwarded-For', ip)
+      .set('Authorization', bearer(1))
+      .send({});
+
+  it('allows it as often as login per client IP, counted separately from login', async () => {
+    for (let i = 0; i < 3; i++) await post('/auth/login', '10.0.4.1');
+    expect((await post('/auth/login', '10.0.4.1')).status).toBe(429);
+
+    for (let i = 0; i < 3; i++) {
+      expect((await deleteAccount('10.0.4.1')).status).toBe(422);
+    }
+    expect((await deleteAccount('10.0.4.1')).status).toBe(429);
   });
 });

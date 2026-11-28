@@ -38,6 +38,17 @@ export interface User {
   createdAt: string;
 }
 
+/** Confirms deleting your own account. */
+export interface DeleteAccountRequest {
+  /**
+   * Your current password.
+   * @minLength 1
+   * @maxLength 72
+   * @example "secret123"
+   */
+  password: string;
+}
+
 export interface TagCount {
   /** @example "groceries" */
   name: string;
@@ -575,6 +586,24 @@ export class Api<
         method: "GET",
         secure: true,
         format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes your account, after checking your password. With it go the memos you wrote (for everyone they are assigned to), the assignments you made to other users' memos, your own assignments to them, and all your sessions. Tags stay. This can't be undone. Access tokens already issued stay valid until they expire, but no longer find the account.
+     *
+     * @tags Users
+     * @name DeleteAccount
+     * @request DELETE:/users/me
+     * @secure
+     */
+    deleteAccount: (data: DeleteAccountRequest, params: RequestParams = {}) =>
+      this.request<void, void>({
+        path: `/users/me`,
+        method: "DELETE",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
         ...params,
       }),
   };

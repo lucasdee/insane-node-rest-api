@@ -97,6 +97,34 @@ export class UserRepository {
       select: { id: true, password: true },
     });
   }
+
+  /**
+   * For re-checking the password of a signed-in user. The result contains the
+   * password hash and must never be returned to a client.
+   */
+  async findCredentialsById(id: number): Promise<UserCredentials | null> {
+    return prisma.user.findUnique({
+      where: { id },
+      select: { id: true, password: true },
+    });
+  }
+
+  /**
+   * Deletes a user in one transaction, with:
+   * - the memos they wrote; the foreign keys cascade to all assignments and tag links on them,
+   * - the assignments they made to other users' memos, and their own assignments to them,
+   * - their refresh tokens, through the foreign key's cascade.
+   * Tags stay, as other memos may use them. Returns false if the user was already gone.
+   */
+  async deleteUserWithContent(id: number): Promise<boolean> {
+    const [, , { count }] = await prisma.$transaction([
+      prisma.memo.deleteMany({ where: { authorId: id } }),
+      prisma.memoOnUser.deleteMany({ where: { OR: [{ userId: id }, { assignedById: id }] } }),
+      // deleteMany doesn't throw when a concurrent request already deleted the user.
+      prisma.user.deleteMany({ where: { id } }),
+    ]);
+    return count === 1;
+  }
 }
 
 export const userRepository = new UserRepository();

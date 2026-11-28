@@ -75,6 +75,23 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"DeleteAccountRequest": {
+				"description": "Confirms deleting your own account.",
+				"properties": {
+					"password": {
+						"type": "string",
+						"description": "Your current password.",
+						"example": "secret123",
+						"minLength": 1,
+						"maxLength": 72
+					}
+				},
+				"required": [
+					"password"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"TagCount": {
 				"properties": {
 					"name": {
@@ -551,6 +568,43 @@
 					}
 				],
 				"parameters": []
+			},
+			"delete": {
+				"operationId": "DeleteAccount",
+				"responses": {
+					"204": {
+						"description": "No content"
+					},
+					"403": {
+						"description": "Incorrect password"
+					},
+					"404": {
+						"description": "User not found"
+					},
+					"429": {
+						"description": "Too many requests, please try again later"
+					}
+				},
+				"description": "Deletes your account, after checking your password. With it go the memos you wrote\n(for everyone they are assigned to), the assignments you made to other users' memos,\nyour own assignments to them, and all your sessions. Tags stay. This can't be undone.\nAccess tokens already issued stay valid until they expire, but no longer find the account.",
+				"tags": [
+					"Users"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DeleteAccountRequest"
+							}
+						}
+					}
+				}
 			}
 		},
 		"/tags": {
