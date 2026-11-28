@@ -12,6 +12,9 @@ import { Prisma } from '../../generated/prisma/client';
  * - user.findMany supports `orderBy` on one field, `take` and `skip`
  * - `_count` in a select counts related rows, optionally filtered by `where`
  * - updateMany and deleteMany return a count and never throw
+ * - deleting memos or users cascades like the foreign keys: memos to their assignments
+ *   and tag links, users to their refresh tokens
+ * - `$transaction([...])` runs the given operations in order; they are not rolled back
  *
  * Use it from a test file with:
  *   vi.mock('../../config/db', async () => ({
@@ -278,6 +281,12 @@ const linkTags = (memoId: number, creates: TagConnects = []) => {
 };
 
 export const fakePrisma = {
+  /**
+   * The operations already ran, in order, when they were created: the fake's methods do
+   * all their work before their first await. Unlike Prisma, nothing is rolled back.
+   */
+  $transaction: async (operations: Promise<unknown>[]) => Promise.all(operations),
+
   user: {
     findUnique: async ({ where, select }: { where: Where; select?: Select }) => {
       const row = fakeDb.users.find((u) => matches(u, where));
@@ -319,6 +328,16 @@ export const fakePrisma = {
       };
       fakeDb.users.push(row);
       return project(row, select, ['password']);
+    },
+    /** Like the foreign key, cascades to the users' refresh tokens. */
+    deleteMany: async ({ where }: { where: Where }) => {
+      const ids = new Set(fakeDb.users.filter((u) => matches(u, where)).map((u) => u.id));
+      fakeDb.refreshTokens.splice(
+        0,
+        fakeDb.refreshTokens.length,
+        ...fakeDb.refreshTokens.filter((t) => !ids.has(t.userId)),
+      );
+      return deleteWhere(fakeDb.users, where);
     },
   },
 
@@ -417,6 +436,14 @@ export const fakePrisma = {
       deleteWhere(fakeDb.memosOnTags, { memoId: memo.id });
       deleteWhere(fakeDb.memos, { id: memo.id });
       return result;
+    },
+    /** Like the foreign keys, cascades to the memos' assignments and tag links. */
+    deleteMany: async ({ where }: { where: Where }) => {
+      const ids = new Set(fakeDb.memos.filter((n) => matches(n, where)).map((n) => n.id));
+      const onDeleted = { memoId: { in: [...ids] } };
+      deleteWhere(fakeDb.memosOnUsers, onDeleted);
+      deleteWhere(fakeDb.memosOnTags, onDeleted);
+      return deleteWhere(fakeDb.memos, where);
     },
   },
 

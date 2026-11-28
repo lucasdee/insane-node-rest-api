@@ -148,7 +148,7 @@ npm run start
 
 Since the cookie is `SameSite=Strict`, the frontend must be on the same site as the API: the ports may differ, as with `localhost:5173` and `localhost:3000`. It must also send its requests with credentials, e.g. `credentials: 'include'` in `fetch`.
 
-Login, register and refresh are rate-limited per client IP. The limits are set by the `RATE_LIMIT_*` settings in [Environment](#environment).
+Login, register, refresh and account deletion (`DELETE /users/me`) are rate-limited per client IP. The limits are set by the `RATE_LIMIT_*` settings in [Environment](#environment).
 
 - **Over the limit:** the client gets `429 {"message": "Too many requests, please try again later"}` with `RateLimit-Policy`, `RateLimit` and `Retry-After` headers.
 - **One instance only:** counts are kept in memory. Several instances would each count separately, and would need a shared store such as Redis.
@@ -193,6 +193,13 @@ A memo you have no access to gets the same 403 as one that doesn't exist, `{"mes
 **Users**
 
 - `GET /users/me` returns your profile.
+- `DELETE /users/me` deletes your account and returns 204. It needs your current password as `{"password": "..."}`; a wrong one returns 403 and deletes nothing. Deleted with the account:
+  - the memos you wrote, for everyone they are assigned to, with their assignments and tag links,
+  - the assignments you made to other users' memos, and your own assignments to them,
+  - all your sessions, and the response clears the refresh cookie.
+
+  Tags stay. Access tokens already issued keep passing authentication until they expire, but no longer find the account: `GET /users/me` returns 404. The endpoint is rate-limited per client IP like login, with its own count.
+
 - `GET /users` lists other users, sorted by username, for example to pick whom to assign a memo to. It returns only their uuid, username and display name, and never lists you. `search` matches the username or display name, ignoring case. `limit` (1–50, 20 by default) and `offset` page through the results.
 
 ## Logging

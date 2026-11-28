@@ -1,6 +1,9 @@
 import {
+  Body,
   Controller,
+  Delete,
   Get,
+  Middlewares,
   Route,
   Security,
   Tags,
@@ -10,8 +13,10 @@ import {
 } from '@tsoa/runtime';
 import { AuthenticatedRequest } from './types';
 import { userService } from '../services/user.service';
-import { User, UserSummary } from '../dtos/user.dto';
+import { DeleteAccountRequest, User, UserSummary } from '../dtos/user.dto';
 import { NotFoundError } from '../errors';
+import { deleteAccountRateLimit } from '../middlewares/rateLimit';
+import { clearRefreshCookie } from '../utils/cookie';
 
 @Route('users')
 @Tags('Users')
@@ -49,5 +54,27 @@ export class UserController extends Controller {
     if (!user) throw new NotFoundError('User not found');
 
     return user;
+  }
+
+  /**
+   * Deletes your account, after checking your password. With it go the memos you wrote
+   * (for everyone they are assigned to), the assignments you made to other users' memos,
+   * your own assignments to them, and all your sessions. Tags stay. This can't be undone.
+   * Access tokens already issued stay valid until they expire, but no longer find the account.
+   */
+  @Delete('me')
+  @Security('jwt')
+  @Middlewares(deleteAccountRateLimit)
+  @Response(204, 'No Content')
+  @Response(403, 'Incorrect password')
+  @Response(404, 'User not found')
+  @Response(429, 'Too many requests, please try again later')
+  public async deleteAccount(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: DeleteAccountRequest,
+  ): Promise<void> {
+    await userService.deleteAccount(req.user!.userId, body.password);
+    // The refresh tokens are gone with the account, so the cookie is of no use any more.
+    this.setHeader('Set-Cookie', clearRefreshCookie());
   }
 }

@@ -6,7 +6,12 @@ import {
 } from '../../repositories/user.repository';
 
 const { prisma } = vi.hoisted(() => ({
-  prisma: { user: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn() } },
+  prisma: {
+    user: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
+    memo: { deleteMany: vi.fn() },
+    memoOnUser: { deleteMany: vi.fn() },
+    $transaction: vi.fn(),
+  },
 }));
 
 vi.mock('../../config/db', () => ({ prisma }));
@@ -120,6 +125,43 @@ describe('UserRepository', () => {
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
       where: { username: 'alice' },
       select: { id: true, password: true },
+    });
+  });
+
+  it('findCredentialsById selects only id and password', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 1, password: 'hash' });
+
+    expect(await userRepository.findCredentialsById(1)).toEqual({ id: 1, password: 'hash' });
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: 1 },
+      select: { id: true, password: true },
+    });
+  });
+
+  describe('deleteUserWithContent', () => {
+    beforeEach(() => {
+      // Stand-ins for the queries, so the transaction's order can be checked.
+      prisma.memo.deleteMany.mockReturnValue('memos');
+      prisma.memoOnUser.deleteMany.mockReturnValue('assignments');
+      prisma.user.deleteMany.mockReturnValue('user');
+    });
+
+    it("deletes the user's memos, then their assignments, then the user, in one transaction", async () => {
+      prisma.$transaction.mockResolvedValue([{ count: 2 }, { count: 3 }, { count: 1 }]);
+
+      expect(await userRepository.deleteUserWithContent(7)).toBe(true);
+      expect(prisma.$transaction).toHaveBeenCalledWith(['memos', 'assignments', 'user']);
+      expect(prisma.memo.deleteMany).toHaveBeenCalledWith({ where: { authorId: 7 } });
+      expect(prisma.memoOnUser.deleteMany).toHaveBeenCalledWith({
+        where: { OR: [{ userId: 7 }, { assignedById: 7 }] },
+      });
+      expect(prisma.user.deleteMany).toHaveBeenCalledWith({ where: { id: 7 } });
+    });
+
+    it('returns false when the user was already gone', async () => {
+      prisma.$transaction.mockResolvedValue([{ count: 0 }, { count: 0 }, { count: 0 }]);
+
+      expect(await userRepository.deleteUserWithContent(7)).toBe(false);
     });
   });
 });

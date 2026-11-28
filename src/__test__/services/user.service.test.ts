@@ -10,7 +10,7 @@ import {
 } from '../../services/user.service';
 import { userRepository } from '../../repositories/user.repository';
 import { tokenRepository } from '../../repositories/token.repository';
-import { AuthError, ConflictError, ForbiddenError } from '../../errors';
+import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../../errors';
 import { hashRefreshToken, refreshTokenFor } from '../helpers/tokens';
 
 vi.mock('../../repositories/user.repository', () => ({
@@ -18,6 +18,8 @@ vi.mock('../../repositories/user.repository', () => ({
     existsByUsername: vi.fn(),
     createUser: vi.fn(),
     findCredentialsByUsername: vi.fn(),
+    findCredentialsById: vi.fn(),
+    deleteUserWithContent: vi.fn(),
     findById: vi.fn(),
     searchUsers: vi.fn(),
   },
@@ -330,6 +332,57 @@ describe('UserService.revokeExpiredTokens', () => {
 
     await expect(userService.revokeExpiredTokens(1)).rejects.toThrow(ForbiddenError);
     expect(tokens.revokeExpiredTokens).not.toHaveBeenCalled();
+  });
+});
+
+describe('UserService.deleteAccount', () => {
+  const credentials = async () => ({ id: 7, password: await bcrypt.hash('secret123', 4) });
+
+  it('deletes the account when the password matches', async () => {
+    users.findCredentialsById.mockResolvedValue(await credentials());
+    users.deleteUserWithContent.mockResolvedValue(true);
+
+    await expect(userService.deleteAccount(7, 'secret123')).resolves.toBeUndefined();
+    expect(users.findCredentialsById).toHaveBeenCalledWith(7);
+    expect(users.deleteUserWithContent).toHaveBeenCalledWith(7);
+  });
+
+  it('rejects a wrong password with a ForbiddenError and deletes nothing', async () => {
+    users.findCredentialsById.mockResolvedValue(await credentials());
+
+    await expect(userService.deleteAccount(7, 'wrong')).rejects.toThrow(
+      new ForbiddenError('Incorrect password'),
+    );
+    expect(users.deleteUserWithContent).not.toHaveBeenCalled();
+  });
+
+  it('rejects a password longer than 72 bytes before looking up the user', async () => {
+    await expect(userService.deleteAccount(7, 'ł'.repeat(37))).rejects.toThrow(ValidateError);
+    expect(users.findCredentialsById).not.toHaveBeenCalled();
+  });
+
+  it('answers NotFoundError for a user that is gone, after still running bcrypt', async () => {
+    users.findCredentialsById.mockResolvedValue(null);
+    const compare = vi.spyOn(bcrypt, 'compare');
+
+    try {
+      await expect(userService.deleteAccount(7, 'secret123')).rejects.toThrow(
+        new NotFoundError('User not found'),
+      );
+      expect(compare).toHaveBeenCalledWith('secret123', DUMMY_PASSWORD_HASH);
+      expect(users.deleteUserWithContent).not.toHaveBeenCalled();
+    } finally {
+      compare.mockRestore();
+    }
+  });
+
+  it('answers NotFoundError when a concurrent request deleted the user first', async () => {
+    users.findCredentialsById.mockResolvedValue(await credentials());
+    users.deleteUserWithContent.mockResolvedValue(false);
+
+    await expect(userService.deleteAccount(7, 'secret123')).rejects.toThrow(
+      new NotFoundError('User not found'),
+    );
   });
 });
 
