@@ -1,24 +1,20 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
-import { resetFakeDb, seedUser, type UserRow } from '../helpers/fake-prisma';
+import type { User } from '../../generated/prisma/client';
+import { seedUser } from '../helpers/test-db';
 import { bearer } from '../helpers/tokens';
 
-vi.mock('../../config/db', async () => ({
-  prisma: (await import('../helpers/fake-prisma')).fakePrisma,
-}));
+let me: User;
 
-let me: UserRow;
-
-const search = (query = '', user: UserRow = me) =>
+const search = (query = '', user: User = me) =>
   request(app).get(`/users${query}`).set('Authorization', bearer(user.id));
 
 const usernames = async (query = '') =>
   (await search(query)).body.map((u: { username: string }) => u.username);
 
-beforeEach(() => {
-  resetFakeDb();
-  me = seedUser({ username: 'me', displayName: 'Myself' });
+beforeEach(async () => {
+  me = await seedUser({ username: 'me', displayName: 'Myself' });
 });
 
 describe('GET /users', () => {
@@ -29,7 +25,7 @@ describe('GET /users', () => {
   });
 
   it('returns only uuid, username and display name', async () => {
-    const alice = seedUser({ username: 'alice', displayName: 'Alice A', role: 'ADMIN' });
+    const alice = await seedUser({ username: 'alice', displayName: 'Alice A', role: 'ADMIN' });
 
     const res = await search();
 
@@ -44,18 +40,18 @@ describe('GET /users', () => {
   });
 
   it('orders users by username', async () => {
-    seedUser({ username: 'carol' });
-    seedUser({ username: 'alice' });
-    seedUser({ username: 'bob' });
+    await seedUser({ username: 'carol' });
+    await seedUser({ username: 'alice' });
+    await seedUser({ username: 'bob' });
 
     expect(await usernames()).toEqual(['alice', 'bob', 'carol']);
   });
 
   it('matches a substring of the username or the display name, ignoring case', async () => {
-    seedUser({ username: 'alice', displayName: 'Alice Smith' });
-    seedUser({ username: 'bob', displayName: 'Robert SMITHERS' });
-    seedUser({ username: 'smitty' });
-    seedUser({ username: 'carol', displayName: 'Carol' });
+    await seedUser({ username: 'alice', displayName: 'Alice Smith' });
+    await seedUser({ username: 'bob', displayName: 'Robert SMITHERS' });
+    await seedUser({ username: 'smitty' });
+    await seedUser({ username: 'carol', displayName: 'Carol' });
 
     expect(await usernames('?search=smith')).toEqual(['alice', 'bob']);
     expect(await usernames('?search=SMI')).toEqual(['alice', 'bob', 'smitty']);
@@ -64,7 +60,7 @@ describe('GET /users', () => {
   });
 
   it('returns 20 users by default and pages with limit and offset', async () => {
-    for (let i = 10; i < 35; i++) seedUser({ username: `user${i}` });
+    for (let i = 10; i < 35; i++) await seedUser({ username: `user${i}` });
 
     const all = await usernames();
     expect(all).toHaveLength(20);

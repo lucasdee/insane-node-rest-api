@@ -24,6 +24,9 @@
     "format": "prettier . --check",
     "format:fix": "prettier . --write",
     "test": "vitest",
+    "test:unit": "vitest --project unit",
+    "test:db": "vitest --project db",
+    "test:db:down": "docker compose -f compose.test.yml down",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {

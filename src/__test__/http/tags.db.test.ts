@@ -1,20 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
-import { resetFakeDb, seedUser, type UserRow } from '../helpers/fake-prisma';
+import type { User } from '../../generated/prisma/client';
+import { seedUser } from '../helpers/test-db';
 import { bearer } from '../helpers/tokens';
 
-vi.mock('../../config/db', async () => ({
-  prisma: (await import('../helpers/fake-prisma')).fakePrisma,
-}));
+let alice: User;
+let bob: User;
 
-let alice: UserRow;
-let bob: UserRow;
-
-const listTags = (user: UserRow) => request(app).get('/tags').set('Authorization', bearer(user.id));
+const listTags = (user: User) => request(app).get('/tags').set('Authorization', bearer(user.id));
 
 /** Creates a memo with the given tags as `author` and returns its uuid. */
-const memoWithTags = async (author: UserRow, tags: string[]): Promise<string> =>
+const memoWithTags = async (author: User, tags: string[]): Promise<string> =>
   (
     await request(app)
       .post('/memos/create')
@@ -22,10 +19,9 @@ const memoWithTags = async (author: UserRow, tags: string[]): Promise<string> =>
       .send({ title: 'Title', content: 'Content', tags })
   ).body.uuid;
 
-beforeEach(() => {
-  resetFakeDb();
-  alice = seedUser({ username: 'alice' });
-  bob = seedUser({ username: 'bob' });
+beforeEach(async () => {
+  alice = await seedUser({ username: 'alice' });
+  bob = await seedUser({ username: 'bob' });
 });
 
 describe('GET /tags', () => {

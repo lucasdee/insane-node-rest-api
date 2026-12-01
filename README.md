@@ -238,18 +238,36 @@ npm run types:generate
 
 ## Testing
 
-The tests need no database and no `.env`: they run against an in-memory fake of Prisma, with settings from `vitest.config.mts`.
+The tests need no `.env`: their settings are in `vitest.config.mts`. They form two Vitest projects:
 
-Run tests in watch mode with:
+- `unit`: mocks Prisma or the repositories, and needs no database.
+- `db`: files named `*.db.test.ts`. They run against a throwaway MariaDB in Docker, defined in `compose.test.yml`. Before these tests, the database is started on `127.0.0.1:3308` (set `TEST_DB_PORT` to change the port) and the migrations are applied. Every test starts with an empty database. The container keeps running for the next run. Its data lives in memory, so removing it resets it.
+
+The database in `.env` is never touched by the tests.
+
+Run all tests in watch mode (needs Docker):
 
 ```bash
 npm run test
 ```
 
-Run tests once, with coverage:
+Run only the unit tests, without Docker, or only the database tests:
+
+```bash
+npm run test:unit
+npm run test:db
+```
+
+Run all tests once, with coverage:
 
 ```bash
 npm run test:coverage
+```
+
+Remove the test database:
+
+```bash
+npm run test:db:down
 ```
 
 ## Lint & Format Code
