@@ -197,11 +197,12 @@ describe('UserRepository', () => {
       expect(await userRepository.deleteUserWithContent(alice.id)).toBe(false);
     });
 
-    it('retries and completes when users who share memos are deleted at the same time', async () => {
+    it('completes when users who share memos are deleted at the same time', async () => {
       // Each pair has written a memo and assigned it to the other. Deleting both users of a
-      // pair at once makes the two transactions lock the same assignments in opposite order:
-      // MariaDB rolls one back as a deadlock (P2034) on practically every run, and
-      // deleteUserWithContent runs it again.
+      // pair at once makes the two transactions lock the same assignments in opposite order,
+      // and MariaDB often rolls one back as a deadlock (P2034), which deleteUserWithContent
+      // runs again. Often, not always: on a CI runner none of the pairs deadlocked once.
+      // retryOnWriteConflict.db.test.ts forces a real deadlock to test the retry itself.
       const users: User[] = [];
       for (let i = 0; i < 5; i++) {
         const [author, assignee] = [await seedUser(), await seedUser()];
@@ -215,15 +216,12 @@ describe('UserRepository', () => {
         }
         users.push(author, assignee);
       }
-      const transactions = vi.spyOn(prisma, '$transaction');
 
       const deleted = await Promise.all(
         users.map((user) => userRepository.deleteUserWithContent(user.id)),
       );
-      const runs = transactions.mock.calls.length;
+
       expect(deleted).toEqual(users.map(() => true));
-      // At least one deadlock happened and was retried, so the retry is what this covers.
-      expect(runs).toBeGreaterThan(users.length);
       expect(await prisma.memo.count()).toBe(0);
       expect(await prisma.memoOnUser.count()).toBe(0);
     });
