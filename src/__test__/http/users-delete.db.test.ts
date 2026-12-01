@@ -159,6 +159,20 @@ describe('DELETE /users/me', () => {
     expect(await prisma.user.count()).toBe(3);
   });
 
+  it('deletes two accounts that share memos at the same time', async () => {
+    // alice and bob have each assigned a memo to the other, so both deletions lock the
+    // same assignments; the one the database rolls back as a deadlock is run again.
+    const { c1 } = await seedMemos();
+
+    const [aliceRes, bobRes] = await Promise.all([deleteAccount(alice), deleteAccount(bob)]);
+
+    expect([aliceRes.status, bobRes.status]).toEqual([204, 204]);
+    expect(await usernames()).toEqual(['carol']);
+    // Only carol's own memo is left, without bob's assignment to it.
+    expect(await prisma.memo.count()).toBe(1);
+    expect(await assignments(c1)).toEqual(['carol<-carol']);
+  });
+
   it('returns 404 when the account is already gone', async () => {
     expect((await deleteAccount(alice)).status).toBe(204);
 
