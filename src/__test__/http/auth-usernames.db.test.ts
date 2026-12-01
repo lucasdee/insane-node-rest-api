@@ -1,0 +1,53 @@
+import { describe, it, expect } from 'vitest';
+import request from 'supertest';
+import app from '../../app';
+
+// Usernames are case-sensitive and stored in Unicode NFC; emails stay case-insensitive.
+
+const register = (username: string, email: string, password = 'secret123') =>
+  request(app).post('/auth/register').send({ username, password, email });
+
+const login = (username: string, password = 'secret123') =>
+  request(app).post('/auth/login').send({ username, password });
+
+/** 'René' with the accent as one code point (NFC) and as 'e' plus a combining accent. */
+const RENE_NFC = 'René';
+const RENE_NFD = 'René';
+
+describe('usernames', () => {
+  it('registers usernames that differ only in case as different users', async () => {
+    expect((await register('alice', 'alice@example.com', 'alice-pass')).status).toBe(201);
+
+    const res = await register('Alice', 'other@example.com', 'other-pass');
+
+    expect(res.status).toBe(201);
+    expect(res.body.username).toBe('Alice');
+    expect((await login('alice', 'alice-pass')).status).toBe(200);
+    expect((await login('Alice', 'other-pass')).status).toBe(200);
+    expect((await login('Alice', 'alice-pass')).status).toBe(401);
+  });
+
+  it('does not log in with the username in another case', async () => {
+    await register('alice', 'alice@example.com');
+
+    expect((await login('ALICE')).status).toBe(401);
+  });
+
+  it('treats the two Unicode forms of one username as the same user', async () => {
+    const registered = await register(RENE_NFD, 'rene@example.com');
+
+    expect(registered.status).toBe(201);
+    expect(registered.body.username).toBe(RENE_NFC);
+    expect((await register(RENE_NFC, 'other@example.com')).status).toBe(409);
+    expect((await login(RENE_NFC)).status).toBe(200);
+    expect((await login(RENE_NFD)).status).toBe(200);
+  });
+});
+
+describe('emails', () => {
+  it('rejects an email that is taken in another case', async () => {
+    await register('alice', 'alice@example.com');
+
+    expect((await register('bob', 'Alice@Example.COM')).status).toBe(409);
+  });
+});

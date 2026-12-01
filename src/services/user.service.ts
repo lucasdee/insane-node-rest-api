@@ -94,8 +94,17 @@ const createTokens = async (userId: number, familyId: string): Promise<AuthToken
   };
 };
 
+/**
+ * Usernames are compared byte for byte (case-sensitive), so one name must always have
+ * the same bytes: 'é' as one code point and as 'e' plus a combining accent look alike.
+ * Both are stored and looked up in Unicode NFC.
+ */
+const normalizeUsername = (username: string) => username.normalize('NFC');
+
 export class UserService {
-  async register({ username, password, email, displayName }: RegisterRequest): Promise<User> {
+  async register(request: RegisterRequest): Promise<User> {
+    const { password, email, displayName } = request;
+    const username = normalizeUsername(request.username);
     assertPasswordFitsBcrypt(password);
 
     if (await userRepository.existsByUsername(username)) {
@@ -109,7 +118,7 @@ export class UserService {
   async login({ username, password }: LoginRequest): Promise<AuthTokens> {
     assertPasswordFitsBcrypt(password);
 
-    const user = await userRepository.findCredentialsByUsername(username);
+    const user = await userRepository.findCredentialsByUsername(normalizeUsername(username));
 
     // Run bcrypt even for an unknown username (see DUMMY_PASSWORD_HASH).
     const match = await bcrypt.compare(password, user?.password ?? DUMMY_PASSWORD_HASH);

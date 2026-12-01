@@ -41,15 +41,35 @@ describe('UserRepository', () => {
 
     it.each([
       ['username', { username: 'alice', email: 'other@example.com' }],
-      ['username in another case', { username: 'ALICE', email: 'other@example.com' }],
       ['email', { username: 'other', email: 'alice@example.com' }],
+      // The email column keeps the table's utf8mb4_unicode_ci, which ignores case.
       ['email in another case', { username: 'other', email: 'Alice@Example.com' }],
     ])('rejects a taken %s', async (_label, data) => {
-      // The tables' utf8mb4_unicode_ci collation makes the unique keys ignore case.
       await expect(userRepository.createUser({ ...data, password: 'hash' })).rejects.toMatchObject({
         code: 'P2002',
       });
     });
+
+    it.each(['ALICE', 'Alice', 'ålice'])(
+      'accepts %s next to alice: usernames are compared byte for byte',
+      async (username) => {
+        const created = await userRepository.createUser({
+          username,
+          password: 'hash',
+          email: 'other@example.com',
+        });
+
+        expect(created.username).toBe(username);
+        expect(await userRepository.findCredentialsByUsername(username)).toEqual({
+          id: expect.any(Number),
+          password: 'hash',
+        });
+        expect(await userRepository.findCredentialsByUsername('alice')).toEqual({
+          id: alice.id,
+          password: 'alice-hash',
+        });
+      },
+    );
   });
 
   describe('findById', () => {
@@ -67,7 +87,8 @@ describe('UserRepository', () => {
 
   it.each([
     ['alice', true],
-    ['ALICE', true],
+    ['ALICE', false],
+    ['Alice', false],
     ['bob', false],
   ])('existsByUsername(%s) is %s', async (username, expected) => {
     expect(await userRepository.existsByUsername(username)).toBe(expected);
@@ -126,6 +147,25 @@ describe('UserRepository', () => {
     it('pages with limit and offset', async () => {
       expect(await search(undefined, 2, 0)).toEqual(['bob', 'carol']);
       expect(await search(undefined, 2, 2)).toEqual(['Dave']);
+    });
+
+    it('finds and orders usernames that differ only in case, ignoring case', async () => {
+      await seedUser({ username: 'CAROL' });
+      await seedUser({ username: 'Carol' });
+
+      // Equal ignoring case, they are ordered by their bytes: uppercase first.
+      expect(await search('carol')).toEqual(['CAROL', 'Carol', 'carol']);
+      expect(await search()).toEqual(['bob', 'CAROL', 'Carol', 'carol', 'Dave']);
+    });
+
+    it('matches LIKE wildcards in the search literally', async () => {
+      await seedUser({ username: '100%_sure', displayName: 'back\\slash' });
+
+      expect(await search('%')).toEqual(['100%_sure']);
+      expect(await search('_')).toEqual(['100%_sure']);
+      expect(await search('0%_')).toEqual(['100%_sure']);
+      expect(await search('\\')).toEqual(['100%_sure']);
+      expect(await search('a_e')).toEqual([]);
     });
   });
 

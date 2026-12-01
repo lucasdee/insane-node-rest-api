@@ -110,6 +110,17 @@ describe('UserService.register', () => {
     expect(await bcrypt.compare('secret123', data.password)).toBe(true);
     expect(bcrypt.getRounds(data.password)).toBe(BCRYPT_COST);
   });
+
+  it('checks and stores the username in Unicode NFC', async () => {
+    users.existsByUsername.mockResolvedValue(false);
+    users.createUser.mockResolvedValue({} as never);
+
+    // 'e' followed by a combining acute accent: NFC makes it the single code point 'é'.
+    await userService.register({ ...input, username: 'Rene\u0301' });
+
+    expect(users.existsByUsername).toHaveBeenCalledWith('Ren\u00e9');
+    expect(users.createUser.mock.calls[0][0].username).toBe('Ren\u00e9');
+  });
 });
 
 describe('UserService.login', () => {
@@ -147,6 +158,15 @@ describe('UserService.login', () => {
       userService.login({ username: 'alice', password: 'ł'.repeat(37) }),
     ).rejects.toThrow(ValidateError);
     expect(users.findCredentialsByUsername).not.toHaveBeenCalled();
+  });
+
+  it('looks the username up in Unicode NFC', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(null);
+
+    await expect(
+      userService.login({ username: 'Rene\u0301', password: 'secret123' }),
+    ).rejects.toThrow(AuthError);
+    expect(users.findCredentialsByUsername).toHaveBeenCalledWith('Ren\u00e9');
   });
 
   it('rejects a wrong password with the same message as an unknown user', async () => {
