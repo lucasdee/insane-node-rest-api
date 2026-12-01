@@ -1,14 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
 import { bearer } from '../helpers/tokens';
-import { resetFakeDb, seedUser } from '../helpers/fake-prisma';
 
-// Invalid requests fail before reaching the database; valid ones at the limits
-// go through to the in-memory fake.
-vi.mock('../../config/db', async () => ({
-  prisma: (await import('../helpers/fake-prisma')).fakePrisma,
-}));
+// Invalid requests fail before reaching the database: a query would fail on this empty
+// client and answer 500. validation.db.test.ts sends valid ones at the limits to the database.
+vi.mock('../../config/db', () => ({ prisma: {} }));
 
 const validRegister = { username: 'alice', password: 'secret123', email: 'alice@example.com' };
 const validLogin = { username: 'alice', password: 'secret123' };
@@ -32,10 +29,6 @@ const post = (path: string, body: object, auth: boolean) => {
   if (auth) req.set('Authorization', bearer(1));
   return req.send(body);
 };
-
-beforeEach(() => {
-  resetFakeDb();
-});
 
 describe.each([
   [
@@ -219,32 +212,6 @@ describe('maximum lengths', () => {
     );
   });
 
-  it('accepts a registration with every field at its limit', async () => {
-    const res = await post(
-      '/auth/register',
-      {
-        username: 'u'.repeat(64),
-        password: 'p'.repeat(72),
-        email: emailOfLength(128),
-        displayName: 'd'.repeat(64),
-      },
-      false,
-    );
-
-    expect(res.status).toBe(201);
-    expect(res.body.email).toHaveLength(128);
-  });
-
-  it('lets a 64-character username and 72-character password through to the credential check', async () => {
-    const res = await post(
-      '/auth/login',
-      { username: 'u'.repeat(64), password: 'p'.repeat(72) },
-      false,
-    );
-
-    expect(res.status).toBe(401);
-  });
-
   it.each([
     ['/auth/register', validRegister],
     ['/auth/login', validLogin],
@@ -254,40 +221,5 @@ describe('maximum lengths', () => {
     expect(res.status).toBe(422);
     expect(res.body.message).toBe('Validation failed');
     expect(Object.keys(res.body.details)).toEqual(['body.password']);
-  });
-
-  it('registers and logs in with a multi-byte password of exactly 72 bytes', async () => {
-    const password = 'ł'.repeat(36);
-
-    const registered = await post('/auth/register', { ...validRegister, password }, false);
-    const loggedIn = await post('/auth/login', { username: 'alice', password }, false);
-
-    expect(registered.status).toBe(201);
-    expect(loggedIn.status).toBe(200);
-  });
-
-  it('accepts a memo with title and content at their limits', async () => {
-    const author = seedUser();
-
-    const res = await request(app)
-      .post('/memos/create')
-      .set('Authorization', bearer(author.id))
-      .send({ title: 't'.repeat(128), content: 'c'.repeat(10_000) });
-
-    expect(res.status).toBe(201);
-    expect(res.body.content).toHaveLength(10_000);
-  });
-
-  it('accepts a memo with 10 tags of 32 characters', async () => {
-    const author = seedUser();
-    const tags = tagList(10).map((t) => t.padEnd(32, 'x'));
-
-    const res = await request(app)
-      .post('/memos/create')
-      .set('Authorization', bearer(author.id))
-      .send({ ...validMemo, tags });
-
-    expect(res.status).toBe(201);
-    expect(res.body.tags).toEqual([...tags].sort());
   });
 });

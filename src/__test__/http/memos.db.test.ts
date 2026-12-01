@@ -1,75 +1,73 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'crypto';
 import request from 'supertest';
 import app from '../../app';
-import { fakeDb, resetFakeDb, seedUser, type UserRow } from '../helpers/fake-prisma';
+import type { User } from '../../generated/prisma/client';
+import {
+  deleteAssignment,
+  prisma,
+  seedUser,
+  updateAssignment,
+  type Role,
+} from '../helpers/test-db';
 import { bearer } from '../helpers/tokens';
 
-vi.mock('../../config/db', async () => ({
-  prisma: (await import('../helpers/fake-prisma')).fakePrisma,
-}));
+let alice: User;
+let bob: User;
+let carol: User;
 
-let alice: UserRow;
-let bob: UserRow;
-let carol: UserRow;
-
-const listMemos = (user: UserRow, query = '') =>
+const listMemos = (user: User, query = '') =>
   request(app).get(`/memos${query}`).set('Authorization', bearer(user.id));
 
-const createMemo = (user: UserRow, title = 'Shopping', content = 'Milk, eggs', tags?: string[]) =>
+const createMemo = (user: User, title = 'Shopping', content = 'Milk, eggs', tags?: string[]) =>
   request(app)
     .post('/memos/create')
     .set('Authorization', bearer(user.id))
     .send({ title, content, tags });
 
-const getMemo = (user: UserRow, memoUuid: string) =>
+const getMemo = (user: User, memoUuid: string) =>
   request(app).get(`/memos/${memoUuid}`).set('Authorization', bearer(user.id));
 
 const patchMemo = (
-  user: UserRow,
+  user: User,
   memoUuid: string,
   changes: { title?: string; content?: string; tags?: string[] },
 ) => request(app).patch(`/memos/${memoUuid}`).set('Authorization', bearer(user.id)).send(changes);
 
-const deleteMemo = (user: UserRow, memoUuid: string) =>
+const deleteMemo = (user: User, memoUuid: string) =>
   request(app).delete(`/memos/${memoUuid}`).set('Authorization', bearer(user.id));
 
 /** Sets the user's role on the memo directly, e.g. to demote a memo's author. */
-const setRole = (user: UserRow, memoUuid: string, role: Role) => {
-  const memo = fakeDb.memos.find((m) => m.uuid === memoUuid)!;
-  fakeDb.memosOnUsers.find((l) => l.memoId === memo.id && l.userId === user.id)!.role = role;
-};
+const setRole = (user: User, memoUuid: string, role: Role) =>
+  updateAssignment(user, memoUuid, { role });
 
 /** The titles of the user's memos matching `query`, sorted. */
-const titles = async (user: UserRow, query: string) =>
+const titles = async (user: User, query: string) =>
   (await listMemos(user, query)).body.map((l: { memo: { title: string } }) => l.memo.title).sort();
 
-type Role = 'USER' | 'MOD' | 'ADMIN';
-
-const assign = (by: UserRow, memoUuid: string, userUuid: string, role?: Role) =>
+const assign = (by: User, memoUuid: string, userUuid: string, role?: Role) =>
   request(app)
     .post('/memos/assign')
     .set('Authorization', bearer(by.id))
     .send({ memoUuid, userUuid, role });
 
-const listAssignments = (user: UserRow, memoUuid: string) =>
+const listAssignments = (user: User, memoUuid: string) =>
   request(app).get(`/memos/${memoUuid}/assignments`).set('Authorization', bearer(user.id));
 
-const removeAssignment = (by: UserRow, memoUuid: string, userUuid: string) =>
+const removeAssignment = (by: User, memoUuid: string, userUuid: string) =>
   request(app)
     .delete(`/memos/${memoUuid}/assignments/${userUuid}`)
     .set('Authorization', bearer(by.id));
 
 /** Creates a memo as `author` and returns its uuid. */
-const memoBy = async (author: UserRow): Promise<string> => (await createMemo(author)).body.uuid;
+const memoBy = async (author: User): Promise<string> => (await createMemo(author)).body.uuid;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-beforeEach(() => {
-  resetFakeDb();
-  alice = seedUser({ username: 'alice', displayName: 'Alice' });
-  bob = seedUser({ username: 'bob' });
-  carol = seedUser({ username: 'carol' });
+beforeEach(async () => {
+  alice = await seedUser({ username: 'alice', displayName: 'Alice' });
+  bob = await seedUser({ username: 'bob' });
+  carol = await seedUser({ username: 'carol' });
 });
 
 describe('authentication', () => {
@@ -165,15 +163,15 @@ describe('POST /memos/create', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.tags).toEqual(['groceries', 'home']);
-    expect(fakeDb.tags.map((t) => t.name).sort()).toEqual(['groceries', 'home']);
+    expect((await prisma.tag.findMany()).map((t) => t.name).sort()).toEqual(['groceries', 'home']);
   });
 
   it('reuses existing tags across memos', async () => {
     await createMemo(alice, 'Memo A', 'Content', ['home']);
     await createMemo(bob, 'Memo B', 'Content', ['home']);
 
-    expect(fakeDb.tags).toHaveLength(1);
-    expect(fakeDb.memosOnTags).toHaveLength(2);
+    expect(await prisma.tag.count()).toBe(1);
+    expect(await prisma.memoOnTag.count()).toBe(2);
   });
 });
 
@@ -302,7 +300,7 @@ describe('PATCH /memos/{memoUuid}', () => {
 
   it('lets the author edit even with the USER role on the memo', async () => {
     const memoUuid = await memoBy(alice);
-    setRole(alice, memoUuid, 'USER');
+    await setRole(alice, memoUuid, 'USER');
 
     const res = await patchMemo(alice, memoUuid, { title: 'Edited' });
 
@@ -334,7 +332,7 @@ describe('PATCH /memos/{memoUuid}', () => {
     const res = await patchMemo(alice, memoUuid, { tags: [] });
 
     expect(res.body.tags).toEqual([]);
-    expect(fakeDb.memosOnTags).toHaveLength(0);
+    expect(await prisma.memoOnTag.count()).toBe(0);
   });
 
   it('is the only way to change tags: there is no tags-only endpoint', async () => {
@@ -406,9 +404,9 @@ describe('DELETE /memos/{memoUuid}', () => {
 
     expect(res.status).toBe(204);
     expect(res.body).toEqual({});
-    expect(fakeDb.memos).toHaveLength(0);
-    expect(fakeDb.memosOnUsers).toHaveLength(0);
-    expect(fakeDb.memosOnTags).toHaveLength(0);
+    expect(await prisma.memo.count()).toBe(0);
+    expect(await prisma.memoOnUser.count()).toBe(0);
+    expect(await prisma.memoOnTag.count()).toBe(0);
     for (const user of [alice, bob, carol]) {
       expect((await listMemos(user)).body).toEqual([]);
       expect((await getMemo(user, memoUuid)).status).toBe(403);
@@ -424,15 +422,15 @@ describe('DELETE /memos/{memoUuid}', () => {
 
     expect(await titles(alice, '?tags=home')).toEqual(['Memo B']);
     expect((await listMemos(bob)).body).toEqual([expect.objectContaining({ memoUuid: other })]);
-    expect(fakeDb.tags.map((t) => t.name)).toEqual(['home']);
+    expect((await prisma.tag.findMany()).map((t) => t.name)).toEqual(['home']);
   });
 
   it('lets the author delete even with the USER role on the memo', async () => {
     const memoUuid = await memoBy(alice);
-    setRole(alice, memoUuid, 'USER');
+    await setRole(alice, memoUuid, 'USER');
 
     expect((await deleteMemo(alice, memoUuid)).status).toBe(204);
-    expect(fakeDb.memos).toHaveLength(0);
+    expect(await prisma.memo.count()).toBe(0);
   });
 
   it('lets an ADMIN delete someone else’s memo', async () => {
@@ -461,7 +459,7 @@ describe('DELETE /memos/{memoUuid}', () => {
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
-    expect(fakeDb.memos).toHaveLength(1);
+    expect(await prisma.memo.count()).toBe(1);
   });
 
   it('returns 403 for a memo that does not exist, without revealing that', async () => {
@@ -586,7 +584,7 @@ describe('POST /memos/assign', () => {
 
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ message: 'The user is already assigned to the memo' });
-    expect(fakeDb.memosOnUsers).toHaveLength(2);
+    expect(await prisma.memoOnUser.count()).toBe(2);
   });
 
   it('returns 404 when the target user does not exist', async () => {
@@ -596,7 +594,7 @@ describe('POST /memos/assign', () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ message: 'User not found' });
-    expect(fakeDb.memosOnUsers).toHaveLength(1);
+    expect(await prisma.memoOnUser.count()).toBe(1);
   });
 
   it('checks access to the memo before looking up the target user', async () => {
@@ -610,19 +608,16 @@ describe('POST /memos/assign', () => {
 
 describe('GET /memos/{memoUuid}/assignments', () => {
   /** Moves the user's assignment to the memo to the given time. */
-  const setAssignedAt = (user: UserRow, memoUuid: string, iso: string) => {
-    const memo = fakeDb.memos.find((m) => m.uuid === memoUuid)!;
-    fakeDb.memosOnUsers.find((l) => l.memoId === memo.id && l.userId === user.id)!.assignedAt =
-      new Date(iso);
-  };
+  const setAssignedAt = (user: User, memoUuid: string, iso: string) =>
+    updateAssignment(user, memoUuid, { assignedAt: new Date(iso) });
 
   it('lists every assignee with names, roles and who assigned them, oldest first', async () => {
     const memoUuid = await memoBy(alice);
     await assign(alice, memoUuid, carol.uuid, 'MOD');
     await assign(carol, memoUuid, bob.uuid);
-    setAssignedAt(alice, memoUuid, '2026-01-01T00:00:00.000Z');
-    setAssignedAt(carol, memoUuid, '2026-01-02T00:00:00.000Z');
-    setAssignedAt(bob, memoUuid, '2026-01-03T00:00:00.000Z');
+    await setAssignedAt(alice, memoUuid, '2026-01-01T00:00:00.000Z');
+    await setAssignedAt(carol, memoUuid, '2026-01-02T00:00:00.000Z');
+    await setAssignedAt(bob, memoUuid, '2026-01-03T00:00:00.000Z');
 
     const res = await listAssignments(alice, memoUuid);
 
@@ -665,7 +660,9 @@ describe('GET /memos/{memoUuid}/assignments', () => {
     const memoUuid = await memoBy(alice);
     await assign(alice, memoUuid, carol.uuid);
     await assign(alice, memoUuid, bob.uuid);
-    for (const user of [alice, bob, carol]) setAssignedAt(user, memoUuid, '2026-01-01T00:00:00Z');
+    for (const user of [alice, bob, carol]) {
+      await setAssignedAt(user, memoUuid, '2026-01-01T00:00:00Z');
+    }
 
     const res = await listAssignments(alice, memoUuid);
 
@@ -692,9 +689,7 @@ describe('GET /memos/{memoUuid}/assignments', () => {
   it('lets the author see the list even without an assignment of their own', async () => {
     const memoUuid = await memoBy(alice);
     await assign(alice, memoUuid, bob.uuid, 'ADMIN');
-    const memo = fakeDb.memos.find((m) => m.uuid === memoUuid)!;
-    const own = fakeDb.memosOnUsers.findIndex((l) => l.memoId === memo.id && l.userId === alice.id);
-    fakeDb.memosOnUsers.splice(own, 1);
+    await deleteAssignment(alice, memoUuid);
 
     const res = await listAssignments(alice, memoUuid);
 
@@ -804,7 +799,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     await assign(alice, memoUuid, bob.uuid, 'ADMIN');
     await assign(bob, memoUuid, carol.uuid, 'MOD');
     // As a MOD, bob could not remove a MOD someone else assigned.
-    setRole(bob, memoUuid, 'MOD');
+    await setRole(bob, memoUuid, 'MOD');
 
     expect((await removeAssignment(bob, memoUuid, carol.uuid)).status).toBe(204);
     expect(await assignees(memoUuid)).toEqual([alice.uuid, bob.uuid].sort());
@@ -814,7 +809,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     const memoUuid = await memoBy(alice);
     await assign(alice, memoUuid, bob.uuid, 'ADMIN');
     await assign(bob, memoUuid, carol.uuid, 'ADMIN');
-    setRole(bob, memoUuid, 'MOD');
+    await setRole(bob, memoUuid, 'MOD');
 
     const res = await removeAssignment(bob, memoUuid, carol.uuid);
 
@@ -838,7 +833,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     'forbids the author from leaving their own memo, even with the %s role on it',
     async (role) => {
       const memoUuid = await memoBy(alice);
-      setRole(alice, memoUuid, role);
+      await setRole(alice, memoUuid, role);
 
       const res = await removeAssignment(alice, memoUuid, alice.uuid);
 
@@ -852,7 +847,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     const memoUuid = await memoBy(alice);
     await assign(alice, memoUuid, bob.uuid, 'ADMIN');
     await assign(bob, memoUuid, carol.uuid);
-    setRole(alice, memoUuid, 'USER');
+    await setRole(alice, memoUuid, 'USER');
 
     expect((await removeAssignment(alice, memoUuid, carol.uuid)).status).toBe(403);
   });

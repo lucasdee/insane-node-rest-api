@@ -1,18 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
-import { fakeDb, resetFakeDb } from '../helpers/fake-prisma';
-
-vi.mock('../../config/db', async () => ({
-  prisma: (await import('../helpers/fake-prisma')).fakePrisma,
-}));
+import { prisma } from '../helpers/test-db';
 
 const refreshCookieOf = (res: request.Response) =>
   (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
 
-beforeEach(() => {
-  resetFakeDb();
-});
+/** The stored refresh tokens, oldest first. */
+const refreshTokens = () => prisma.refreshToken.findMany({ orderBy: { id: 'asc' } });
 
 describe('auth flow', () => {
   it('register → login → profile → refresh → logout', async () => {
@@ -40,7 +35,7 @@ describe('auth flow', () => {
       .send({ username: 'alice', password: 'secret123' });
     expect(loggedIn.status).toBe(200);
     const firstCookie = refreshCookieOf(loggedIn);
-    expect(fakeDb.refreshTokens).toHaveLength(1);
+    expect(await refreshTokens()).toHaveLength(1);
 
     // Read the profile with the access token
     const profile = await request(app)
@@ -55,9 +50,10 @@ describe('auth flow', () => {
     const secondCookie = refreshCookieOf(refreshed);
     expect(secondCookie).not.toBe(firstCookie);
     // The rotated-out token is kept, marked as revoked, in the same family
-    expect(fakeDb.refreshTokens).toEqual([
+    const tokens = await refreshTokens();
+    expect(tokens).toEqual([
       expect.objectContaining({ revoked: true }),
-      expect.objectContaining({ revoked: false, familyId: fakeDb.refreshTokens[0].familyId }),
+      expect.objectContaining({ revoked: false, familyId: tokens[0].familyId }),
     ]);
 
     const profileAgain = await request(app)
@@ -69,7 +65,7 @@ describe('auth flow', () => {
     const loggedOut = await request(app).post('/auth/logout').set('Cookie', secondCookie);
     expect(loggedOut.status).toBe(204);
     expect(refreshCookieOf(loggedOut)).toBe('refreshToken=');
-    expect(fakeDb.refreshTokens).toHaveLength(0);
+    expect(await refreshTokens()).toHaveLength(0);
 
     for (const cookie of [firstCookie, secondCookie]) {
       const afterLogout = await request(app).post('/auth/refresh').set('Cookie', cookie);
@@ -116,8 +112,9 @@ describe('auth flow', () => {
       request(app).post('/auth/login').send({ username: 'alice', password: 'secret123' });
     const laptop = await login();
     const phone = await login();
-    expect(fakeDb.refreshTokens).toHaveLength(2);
-    expect(fakeDb.refreshTokens[0].familyId).not.toBe(fakeDb.refreshTokens[1].familyId);
+    const tokens = await refreshTokens();
+    expect(tokens).toHaveLength(2);
+    expect(tokens[0].familyId).not.toBe(tokens[1].familyId);
 
     await request(app).post('/auth/logout').set('Cookie', refreshCookieOf(laptop));
 
