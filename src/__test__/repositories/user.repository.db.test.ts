@@ -1,0 +1,155 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import type { User } from '../../generated/prisma/client';
+import { memoRepository } from '../../repositories/memo.repository';
+import { userRepository } from '../../repositories/user.repository';
+import { prisma, seedRefreshToken, seedUser } from '../helpers/test-db';
+
+const PUBLIC_USER_KEYS = ['createdAt', 'displayName', 'email', 'role', 'username', 'uuid'];
+
+let alice: User;
+
+beforeEach(async () => {
+  alice = await seedUser({
+    username: 'alice',
+    password: 'alice-hash',
+    email: 'alice@example.com',
+    displayName: 'Alice',
+  });
+});
+
+describe('UserRepository', () => {
+  describe('createUser', () => {
+    it('stores the user and returns only public fields', async () => {
+      const created = await userRepository.createUser({
+        username: 'bob',
+        password: 'bob-hash',
+        email: 'bob@example.com',
+      });
+
+      expect(Object.keys(created).sort()).toEqual(PUBLIC_USER_KEYS);
+      expect(created).toMatchObject({ username: 'bob', role: 'USER', displayName: null });
+      expect(await userRepository.findCredentialsByUsername('bob')).toEqual({
+        id: expect.any(Number),
+        password: 'bob-hash',
+      });
+    });
+
+    it.each([
+      ['username', { username: 'alice', email: 'other@example.com' }],
+      ['username in another case', { username: 'ALICE', email: 'other@example.com' }],
+      ['email', { username: 'other', email: 'alice@example.com' }],
+      ['email in another case', { username: 'other', email: 'Alice@Example.com' }],
+    ])('rejects a taken %s', async (_label, data) => {
+      // The tables' utf8mb4_unicode_ci collation makes the unique keys ignore case.
+      await expect(userRepository.createUser({ ...data, password: 'hash' })).rejects.toMatchObject({
+        code: 'P2002',
+      });
+    });
+  });
+
+  describe('findById', () => {
+    it('returns only public fields', async () => {
+      const found = await userRepository.findById(alice.id);
+
+      expect(Object.keys(found!).sort()).toEqual(PUBLIC_USER_KEYS);
+      expect(found).toMatchObject({ uuid: alice.uuid, username: 'alice', displayName: 'Alice' });
+    });
+
+    it('returns null for an unknown id', async () => {
+      expect(await userRepository.findById(alice.id + 1000)).toBeNull();
+    });
+  });
+
+  it.each([
+    ['alice', true],
+    ['ALICE', true],
+    ['bob', false],
+  ])('existsByUsername(%s) is %s', async (username, expected) => {
+    expect(await userRepository.existsByUsername(username)).toBe(expected);
+  });
+
+  it('findIdByUuid resolves a uuid to the internal id, or null', async () => {
+    expect(await userRepository.findIdByUuid(alice.uuid)).toBe(alice.id);
+    expect(await userRepository.findIdByUuid('00000000-0000-4000-8000-000000000000')).toBeNull();
+  });
+
+  it('findCredentialsByUsername returns only the id and password hash, or null', async () => {
+    expect(await userRepository.findCredentialsByUsername('alice')).toEqual({
+      id: alice.id,
+      password: 'alice-hash',
+    });
+    expect(await userRepository.findCredentialsByUsername('bob')).toBeNull();
+  });
+
+  it('findCredentialsById returns only the id and password hash, or null', async () => {
+    expect(await userRepository.findCredentialsById(alice.id)).toEqual({
+      id: alice.id,
+      password: 'alice-hash',
+    });
+    expect(await userRepository.findCredentialsById(alice.id + 1000)).toBeNull();
+  });
+
+  describe('searchUsers', () => {
+    const search = async (search?: string, limit = 20, offset = 0) =>
+      (await userRepository.searchUsers({ excludeId: alice.id, search, limit, offset })).map(
+        (u) => u.username,
+      );
+
+    beforeEach(async () => {
+      await seedUser({ username: 'carol', displayName: 'Carol Smith' });
+      await seedUser({ username: 'bob', displayName: null });
+      await seedUser({ username: 'Dave', displayName: 'Ålice Ödegaard' });
+    });
+
+    it('returns user summaries of everyone but the caller, ordered by username ignoring case', async () => {
+      const found = await userRepository.searchUsers({ excludeId: alice.id, limit: 20, offset: 0 });
+
+      expect(found.map((u) => Object.keys(u).sort())).toEqual(
+        Array(3).fill(['displayName', 'username', 'uuid']),
+      );
+      // Binary order would put Dave first.
+      expect(found.map((u) => u.username)).toEqual(['bob', 'carol', 'Dave']);
+    });
+
+    it('matches the username or the display name, ignoring case and accents', async () => {
+      expect(await search('SMITH')).toEqual(['carol']);
+      expect(await search('BO')).toEqual(['bob']);
+      // utf8mb4_unicode_ci compares Å like A, so the caller's own name finds Dave.
+      expect(await search('alice')).toEqual(['Dave']);
+    });
+
+    it('pages with limit and offset', async () => {
+      expect(await search(undefined, 2, 0)).toEqual(['bob', 'carol']);
+      expect(await search(undefined, 2, 2)).toEqual(['Dave']);
+    });
+  });
+
+  describe('deleteUserWithContent', () => {
+    it('deletes the user with their memos, assignments and tokens, leaving tags', async () => {
+      const bob = await seedUser({ username: 'bob' });
+      const own = await memoRepository.createMemo('Alice memo', 'Content', alice.id, ['home']);
+      const bobs = await memoRepository.createMemo('Bob memo', 'Content', bob.id, ['work']);
+      const bobsId = (await prisma.memo.findUnique({ where: { uuid: bobs.uuid } }))!.id;
+      await memoRepository.assignMemoToUser(bobsId, alice.id, bob.id, 'ADMIN');
+      await seedRefreshToken(alice);
+      await seedRefreshToken(bob);
+
+      expect(await userRepository.deleteUserWithContent(alice.id)).toBe(true);
+
+      expect(await prisma.user.findMany({ select: { username: true } })).toEqual([
+        { username: 'bob' },
+      ]);
+      expect(await prisma.memo.findUnique({ where: { uuid: own.uuid } })).toBeNull();
+      expect(await prisma.memoOnUser.findMany({ where: { userId: alice.id } })).toEqual([]);
+      expect(await prisma.refreshToken.findMany({ select: { userId: true } })).toEqual([
+        { userId: bob.id },
+      ]);
+      expect((await prisma.tag.findMany()).map((t) => t.name).sort()).toEqual(['home', 'work']);
+    });
+
+    it('returns false when the user is already gone', async () => {
+      expect(await userRepository.deleteUserWithContent(alice.id)).toBe(true);
+      expect(await userRepository.deleteUserWithContent(alice.id)).toBe(false);
+    });
+  });
+});
