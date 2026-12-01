@@ -44,6 +44,27 @@ describe('usernames', () => {
   });
 });
 
+describe('username length', () => {
+  it.each([
+    // 4 characters as sent: 'éé' after NFC.
+    ['NFC shortens below the minimum', 'éé', 'at least 3'],
+    // 33 characters as sent: DEVANAGARI LETTER QA becomes two code points each in NFC.
+    ['NFC lengthens beyond the maximum', 'क़'.repeat(33), 'at most 64'],
+  ])('returns 422 for a name that %s', async (_label, username, limit) => {
+    const res = await register(username, 'someone@example.com');
+
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual({
+      message: 'Validation failed',
+      details: {
+        'body.username': {
+          message: `Please provide a username that is ${limit} characters long`,
+        },
+      },
+    });
+  });
+});
+
 describe('emails', () => {
   it('rejects an email that is taken in another case', async () => {
     await register('alice', 'alice@example.com');
