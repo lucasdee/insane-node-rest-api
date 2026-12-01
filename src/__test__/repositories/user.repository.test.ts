@@ -58,7 +58,7 @@ describe('UserRepository.deleteUserWithContent retries', () => {
           clientVersion: 'test',
         }),
       )
-      .mockResolvedValue([{ count: 0 }, { count: 1 }, { count: 1 }]);
+      .mockResolvedValue([{ count: 0 }, { count: 1 }, { count: 0 }, { count: 1 }]);
 
     expect(await userRepository.deleteUserWithContent(7)).toBe(true);
     expect(prisma.$transaction).toHaveBeenCalledTimes(2);

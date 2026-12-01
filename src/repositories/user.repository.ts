@@ -120,12 +120,17 @@ export class UserRepository {
    * When an author and a user assigned to one of their memos are deleted at the same time,
    * both transactions lock the same assignments, and the database can roll one of them back
    * as a deadlock (Prisma's P2034). That one is then run again.
+   *
+   * The assignments are deleted by userId and by assignedById separately, so each delete
+   * uses its index and locks only this user's rows. One delete with an OR of both scans
+   * the whole table, locking every assignment, and deletions of unrelated users deadlock.
    */
   async deleteUserWithContent(id: number): Promise<boolean> {
-    const [, , { count }] = await retryOnWriteConflict(() =>
+    const [, , , { count }] = await retryOnWriteConflict(() =>
       prisma.$transaction([
         prisma.memo.deleteMany({ where: { authorId: id } }),
-        prisma.memoOnUser.deleteMany({ where: { OR: [{ userId: id }, { assignedById: id }] } }),
+        prisma.memoOnUser.deleteMany({ where: { userId: id } }),
+        prisma.memoOnUser.deleteMany({ where: { assignedById: id } }),
         // deleteMany doesn't throw when a concurrent request already deleted the user.
         prisma.user.deleteMany({ where: { id } }),
       ]),
