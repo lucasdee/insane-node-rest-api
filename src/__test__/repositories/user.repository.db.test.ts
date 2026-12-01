@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { User } from '../../generated/prisma/client';
 import { memoRepository } from '../../repositories/memo.repository';
 import { userRepository } from '../../repositories/user.repository';
@@ -150,6 +150,27 @@ describe('UserRepository', () => {
     it('returns false when the user is already gone', async () => {
       expect(await userRepository.deleteUserWithContent(alice.id)).toBe(true);
       expect(await userRepository.deleteUserWithContent(alice.id)).toBe(false);
+    });
+
+    it('deletes unrelated users at the same time without deadlocks', async () => {
+      // Each user has a memo, so each deletion removes assignments. When one delete
+      // covered both assignment columns with an OR, it scanned and locked the whole table:
+      // about one deletion in five deadlocked, and some failed even after the retries.
+      const users = [alice];
+      for (let i = 0; i < 19; i++) users.push(await seedUser());
+      for (const user of users) await memoRepository.createMemo('Memo', 'Content', user.id);
+      const transactions = vi.spyOn(prisma, '$transaction');
+
+      const deleted = await Promise.all(
+        users.map((user) => userRepository.deleteUserWithContent(user.id)),
+      );
+      const runs = transactions.mock.calls.length;
+      transactions.mockRestore();
+
+      expect(deleted).toEqual(users.map(() => true));
+      // One transaction each: none was rolled back and run again.
+      expect(runs).toBe(users.length);
+      expect(await prisma.memoOnUser.count()).toBe(0);
     });
   });
 });
