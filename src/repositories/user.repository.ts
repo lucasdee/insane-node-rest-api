@@ -1,4 +1,5 @@
 import { prisma } from '../config/db';
+import { Prisma } from '../generated/prisma/client';
 import { UserCreateInput, UserGetPayload, UserSelect } from '../generated/prisma/models';
 import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
 
@@ -32,13 +33,16 @@ export type UserSummaryRow = UserGetPayload<{ select: typeof userSummarySelect }
 export type UserSearch = {
   /** Left out of the results: the user who searches. */
   excludeId: number;
-  /** A substring of the username or the display name. Case-insensitive under the table's collation. */
+  /** A substring of the username or the display name, ignoring case. */
   search?: string;
   limit: number;
   offset: number;
 };
 
 export type UserCredentials = { id: number; password: string };
+
+/** A LIKE pattern matching values that contain `text`, with its wildcards escaped. */
+const likeContaining = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
 export class UserRepository {
   async findById(id: number): Promise<PublicUser | null> {
@@ -48,20 +52,24 @@ export class UserRepository {
     });
   }
 
-  /** Users other than `excludeId`, optionally filtered by `search`, ordered by username. */
+  /**
+   * Users other than `excludeId`, optionally filtered by `search`, ordered by username.
+   *
+   * Usernames are case-sensitive (the column is utf8mb4_bin), but searching and ordering
+   * ignore case, as for display names. Prisma can't override a column's collation, hence
+   * the raw query; it returns the same fields as `userSummarySelect`.
+   */
   async searchUsers({ excludeId, search, limit, offset }: UserSearch): Promise<UserSummaryRow[]> {
-    return prisma.user.findMany({
-      where: {
-        id: { not: excludeId },
-        ...(search && {
-          OR: [{ username: { contains: search } }, { displayName: { contains: search } }],
-        }),
-      },
-      orderBy: { username: 'asc' },
-      take: limit,
-      skip: offset,
-      select: userSummarySelect,
-    });
+    const matches = search
+      ? Prisma.sql`AND (username COLLATE utf8mb4_unicode_ci LIKE ${likeContaining(search)}
+          OR displayName LIKE ${likeContaining(search)})`
+      : Prisma.empty;
+    return prisma.$queryRaw<UserSummaryRow[]>`
+      SELECT uuid, username, displayName
+      FROM users
+      WHERE id <> ${excludeId} ${matches}
+      ORDER BY username COLLATE utf8mb4_unicode_ci, username
+      LIMIT ${limit} OFFSET ${offset}`;
   }
 
   async createUser(data: UserCreateInput): Promise<PublicUser> {

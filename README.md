@@ -138,7 +138,7 @@ npm run start
 
 ## Authentication & Rate Limiting
 
-- `POST /auth/register` creates a user and returns 201.
+- `POST /auth/register` creates a user and returns 201. Usernames are case-sensitive: `Alice` and `alice` are different users. They are stored in Unicode NFC, so the two encodings of an accented letter count as one name. Email addresses are unique regardless of case.
 - `POST /auth/login` returns an access token in the body. It sets the refresh token as a cookie: `HttpOnly`, `SameSite=Strict`, limited to the `/auth` path, and `Secure` in production.
 - Protected endpoints take the access token as `Authorization: Bearer <token>`.
 - `POST /auth/refresh` exchanges the cookie for a new access token and a new refresh token. Each refresh token works once:

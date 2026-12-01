@@ -20,6 +20,9 @@ model User {
   @@map ("users")
   id            Int       @id @default(autoincrement()) @db.UnsignedInt
   uuid          String    @unique @default(uuid()) @db.Char(36)
+  // Case-sensitive: the column is utf8mb4_bin, set in the migration
+  // 20261201220000_usernames_case_sensitive, as Prisma can't declare a collation.
+  // Changing this field makes `prisma migrate dev` drop it unless the COLLATE is added back.
   username      String    @unique @db.VarChar(64)
   password      String
   email         String    @unique @db.VarChar(128)
