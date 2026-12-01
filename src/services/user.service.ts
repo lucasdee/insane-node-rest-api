@@ -11,6 +11,7 @@ import { AuthTokens } from './types';
 import { User, UserSummary } from '../dtos/user.dto';
 import { Role } from '../generated/prisma/enums';
 import { assertPasswordFitsBcrypt } from '../utils/password';
+import { normalizeNewUsername, normalizeUsername } from '../utils/username';
 import { subjectFor, userIdFromSubject } from '../utils/jwtSubject';
 
 const {
@@ -94,17 +95,10 @@ const createTokens = async (userId: number, familyId: string): Promise<AuthToken
   };
 };
 
-/**
- * Usernames are compared byte for byte (case-sensitive), so one name must always have
- * the same bytes: 'é' as one code point and as 'e' plus a combining accent look alike.
- * Both are stored and looked up in Unicode NFC.
- */
-const normalizeUsername = (username: string) => username.normalize('NFC');
-
 export class UserService {
   async register(request: RegisterRequest): Promise<User> {
     const { password, email, displayName } = request;
-    const username = normalizeUsername(request.username);
+    const username = normalizeNewUsername(request.username);
     assertPasswordFitsBcrypt(password);
 
     if (await userRepository.existsByUsername(username)) {
