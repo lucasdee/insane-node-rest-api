@@ -74,3 +74,63 @@ jobs:
 
       - name: Test
         run: npm run test:coverage
+
+  # Applies the migrations to an empty database, then compares the result with
+  # schema.prisma: fails on a migration that does not apply, or a schema change without one.
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # MariaDB, as in the end-to-end tests: the API connects through Prisma's MariaDB adapter.
+    services:
+      db:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci
+          MARIADB_DATABASE: ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    # prisma.config.ts loads src/config/env.ts, which refuses to load without all of these.
+    env:
+      PORT: '3000'
+      CORS_ORIGIN: http://localhost:3000
+      JWT_SECRET: ci-secret
+      JWT_REFRESH_SECRET: ci-refresh-secret
+      JWT_REFRESH_HASH_SECRET: ci-refresh-hash-secret
+      JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES: '5'
+      JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS: '7'
+      DATABASE_USER: root
+      DATABASE_PASSWORD: ci
+      DATABASE_NAME: ci
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_PORT: '3306'
+      # Required by the config, but only `prisma migrate dev` uses it.
+      SHADOW_DATABASE_NAME: ci_shadow
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply the migrations to an empty database
+        run: npx prisma migrate deploy
+
+      # Exit code 2 means the migrated database differs from schema.prisma.
+      - name: Check that the migrations match schema.prisma
+        run: |
+          if ! npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code; then
+            echo "::error::The migrations do not produce the database schema.prisma describes. Run 'npx prisma migrate dev' to create the missing migration and commit it."
+            exit 1
+          fi
