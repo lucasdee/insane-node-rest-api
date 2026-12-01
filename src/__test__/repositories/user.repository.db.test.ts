@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import type { User } from '../../generated/prisma/client';
 import { memoRepository } from '../../repositories/memo.repository';
 import { userRepository } from '../../repositories/user.repository';
@@ -7,6 +7,11 @@ import { prisma, seedRefreshToken, seedUser } from '../helpers/test-db';
 const PUBLIC_USER_KEYS = ['createdAt', 'displayName', 'email', 'role', 'username', 'uuid'];
 
 let alice: User;
+
+afterEach(() => {
+  // Also when a test fails before it restores its spy.
+  vi.restoreAllMocks();
+});
 
 beforeEach(async () => {
   alice = await seedUser({
@@ -152,6 +157,37 @@ describe('UserRepository', () => {
       expect(await userRepository.deleteUserWithContent(alice.id)).toBe(false);
     });
 
+    it('retries and completes when users who share memos are deleted at the same time', async () => {
+      // Each pair has written a memo and assigned it to the other. Deleting both users of a
+      // pair at once makes the two transactions lock the same assignments in opposite order:
+      // MariaDB rolls one back as a deadlock (P2034) on practically every run, and
+      // deleteUserWithContent runs it again.
+      const users: User[] = [];
+      for (let i = 0; i < 5; i++) {
+        const [author, assignee] = [await seedUser(), await seedUser()];
+        for (const [from, to] of [
+          [author, assignee],
+          [assignee, author],
+        ]) {
+          const memo = await memoRepository.createMemo('Memo', 'Content', from.id);
+          const memoId = (await prisma.memo.findUnique({ where: { uuid: memo.uuid } }))!.id;
+          await memoRepository.assignMemoToUser(memoId, to.id, from.id, 'USER');
+        }
+        users.push(author, assignee);
+      }
+      const transactions = vi.spyOn(prisma, '$transaction');
+
+      const deleted = await Promise.all(
+        users.map((user) => userRepository.deleteUserWithContent(user.id)),
+      );
+      const runs = transactions.mock.calls.length;
+      expect(deleted).toEqual(users.map(() => true));
+      // At least one deadlock happened and was retried, so the retry is what this covers.
+      expect(runs).toBeGreaterThan(users.length);
+      expect(await prisma.memo.count()).toBe(0);
+      expect(await prisma.memoOnUser.count()).toBe(0);
+    });
+
     it('deletes unrelated users at the same time without deadlocks', async () => {
       // Each user has a memo, so each deletion removes assignments. When one delete
       // covered both assignment columns with an OR, it scanned and locked the whole table:
@@ -165,8 +201,6 @@ describe('UserRepository', () => {
         users.map((user) => userRepository.deleteUserWithContent(user.id)),
       );
       const runs = transactions.mock.calls.length;
-      transactions.mockRestore();
-
       expect(deleted).toEqual(users.map(() => true));
       // One transaction each: none was rolled back and run again.
       expect(runs).toBe(users.length);
