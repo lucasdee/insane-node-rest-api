@@ -159,7 +159,7 @@ Login, register, refresh and account deletion (`DELETE /users/me`) are rate-limi
 
 ## Memos, Tags & Users
 
-All of these endpoints need the access token. Users and memos are identified by their uuid; numeric database ids are never returned.
+All of these endpoints need the access token. Users and memos are identified by their uuid; numeric database ids are never returned. Uuids in requests are accepted in either case, and responses always give them in lowercase.
 
 A memo is shared by assigning users to it, each with a role on that memo: `USER`, `MOD` or `ADMIN`. The role is separate from the user's global role. Whoever creates a memo is its author and is assigned as its `ADMIN`. What a user may do with a memo:
 
@@ -203,7 +203,7 @@ A memo you have no access to gets the same 403 as one that doesn't exist, `{"mes
 
   Tags stay. Access tokens already issued keep passing authentication until they expire, but no longer find the account: `GET /users/me` returns 404. The endpoint is rate-limited per client IP like login, with its own count.
 
-- `GET /users` lists other users, sorted by username ignoring case (names that differ only in case are ordered by their exact spelling), for example to pick whom to assign a memo to. It returns only their uuid, username and display name, and never lists you. `search` matches the username or display name, ignoring case. `limit` (1–50, 20 by default) and `offset` page through the results.
+- `GET /users` lists other users, sorted by username ignoring case (names that differ only in case are ordered by their exact spelling), for example to pick whom to assign a memo to. It returns only their uuid, username and display name, and never lists you. `search` matches the username or display name, ignoring case and accents: `alice` also finds `Ålice`. `limit` (1–50, 20 by default) and `offset` page through the results.
 
 ## Logging
 
