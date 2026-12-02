@@ -42,8 +42,6 @@ describe('UserRepository', () => {
     it.each([
       ['username', { username: 'alice', email: 'other@example.com' }],
       ['email', { username: 'other', email: 'alice@example.com' }],
-      // The email column keeps the table's utf8mb4_unicode_ci, which ignores case.
-      ['email in another case', { username: 'other', email: 'Alice@Example.com' }],
     ])('rejects a taken %s', async (_label, data) => {
       await expect(userRepository.createUser({ ...data, password: 'hash' })).rejects.toMatchObject({
         code: 'P2002',
@@ -72,6 +70,26 @@ describe('UserRepository', () => {
     );
   });
 
+  it('stores every text column of the users table as utf8mb4_bin', async () => {
+    // Set for the whole table by the migration 20261202120000_users_table_binary, so that the
+    // MODIFY Prisma generates for a changed column keeps it. See "Migrations" in the README.
+    const columns = await prisma.$queryRaw<{ name: string; collation: string }[]>`
+      SELECT COLUMN_NAME AS name, COLLATION_NAME AS collation
+      FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLLATION_NAME IS NOT NULL
+      ORDER BY COLUMN_NAME`;
+    const [table] = await prisma.$queryRaw<{ collation: string }[]>`
+      SELECT TABLE_COLLATION AS collation
+      FROM information_schema.TABLES
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'`;
+
+    expect(table.collation).toBe('utf8mb4_bin');
+    expect(columns.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['displayName', 'email', 'username', 'uuid']),
+    );
+    expect(columns.filter((c) => c.collation !== 'utf8mb4_bin')).toEqual([]);
+  });
+
   describe('findById', () => {
     it('returns only public fields', async () => {
       const found = await userRepository.findById(alice.id);
@@ -94,8 +112,9 @@ describe('UserRepository', () => {
     expect(await userRepository.existsByUsername(username)).toBe(expected);
   });
 
-  it('findIdByUuid resolves a uuid to the internal id, or null', async () => {
+  it('findIdByUuid resolves a uuid in either case to the internal id, or null', async () => {
     expect(await userRepository.findIdByUuid(alice.uuid)).toBe(alice.id);
+    expect(await userRepository.findIdByUuid(alice.uuid.toUpperCase())).toBe(alice.id);
     expect(await userRepository.findIdByUuid('00000000-0000-4000-8000-000000000000')).toBeNull();
   });
 
@@ -139,6 +158,7 @@ describe('UserRepository', () => {
 
     it('matches the username or the display name, ignoring case and accents', async () => {
       expect(await search('SMITH')).toEqual(['carol']);
+      expect(await search('ödegaard')).toEqual(['Dave']);
       expect(await search('BO')).toEqual(['bob']);
       // utf8mb4_unicode_ci compares Å like A, so the caller's own name finds Dave.
       expect(await search('alice')).toEqual(['Dave']);

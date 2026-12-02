@@ -501,6 +501,17 @@ describe('POST /memos/assign', () => {
     ]);
   });
 
+  it('accepts the uuids in uppercase', async () => {
+    const memoUuid = await memoBy(alice);
+
+    const res = await assign(alice, memoUuid.toUpperCase(), bob.uuid.toUpperCase());
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ memoUuid, userUuid: bob.uuid });
+    const removed = await removeAssignment(alice, memoUuid, bob.uuid.toUpperCase());
+    expect(removed.status).toBe(204);
+  });
+
   it.each(['USER', 'MOD', 'ADMIN'] as const)(
     'lets the memo’s ADMIN assign the %s role',
     async (role) => {

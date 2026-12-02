@@ -123,7 +123,7 @@ npx prisma migrate dev --name <describe-the-change>
 
 Never edit a migration that has already been applied somewhere: Prisma stores a checksum of each one and reports a mismatch.
 
-`users.username` uses the `utf8mb4_bin` collation, which makes usernames case-sensitive. The migration `20261201220000_usernames_case_sensitive` sets it, because `schema.prisma` can't declare a column's collation. If you change `username` in `schema.prisma`, the migration that `prisma migrate dev` generates resets the column to the table's `utf8mb4_unicode_ci`. Add `CHARACTER SET utf8mb4 COLLATE utf8mb4_bin` back to it by hand before you apply it. The tests in `auth-usernames.db.test.ts` fail if you forget.
+The `users` table uses the `utf8mb4_bin` collation, so it compares text byte for byte and usernames are case-sensitive. The migration `20261202120000_users_table_binary` sets it for the whole table, because `schema.prisma` can't declare a collation. When you change a `User` field, the migration that `prisma migrate dev` generates names no collation, so the column keeps the table's, and you don't need to edit it. What must ignore case does so in code: emails are stored lowercased, user search names `utf8mb4_unicode_ci` in its query, and user uuids are lowercased before lookups. A test in `user.repository.db.test.ts` checks that every text column of `users` is `utf8mb4_bin`.
 
 ## Production
 
@@ -141,7 +141,7 @@ npm run start
 
 ## Authentication & Rate Limiting
 
-- `POST /auth/register` creates a user and returns 201. Usernames are case-sensitive: `Alice` and `alice` are different users. They are stored in Unicode NFC, so the two encodings of an accented letter count as one name. Email addresses are unique regardless of case.
+- `POST /auth/register` creates a user and returns 201. Usernames are case-sensitive: `Alice` and `alice` are different users. They are stored in Unicode NFC, so the two encodings of an accented letter count as one name. Email addresses are stored lowercased (and in NFC), so they are unique regardless of case.
 - `POST /auth/login` returns an access token in the body. It sets the refresh token as a cookie: `HttpOnly`, `SameSite=Strict`, limited to the `/auth` path, and `Secure` in production.
 - Protected endpoints take the access token as `Authorization: Bearer <token>`.
 - `POST /auth/refresh` exchanges the cookie for a new access token and a new refresh token. Each refresh token works once:

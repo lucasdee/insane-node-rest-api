@@ -55,14 +55,15 @@ export class UserRepository {
   /**
    * Users other than `excludeId`, optionally filtered by `search`, ordered by username.
    *
-   * Usernames are case-sensitive (the column is utf8mb4_bin), but searching and ordering
-   * ignore case, as for display names. Prisma can't override a column's collation, hence
-   * the raw query; it returns the same fields as `userSummarySelect`.
+   * The users table compares bytes (utf8mb4_bin), so usernames are case-sensitive, but
+   * searching and ordering name utf8mb4_unicode_ci to ignore case and accents. Prisma can't
+   * override a column's collation, hence the raw query; it returns the same fields as
+   * `userSummarySelect`.
    */
   async searchUsers({ excludeId, search, limit, offset }: UserSearch): Promise<UserSummaryRow[]> {
     const matches = search
       ? Prisma.sql`AND (username COLLATE utf8mb4_unicode_ci LIKE ${likeContaining(search)}
-          OR displayName LIKE ${likeContaining(search)})`
+          OR displayName COLLATE utf8mb4_unicode_ci LIKE ${likeContaining(search)})`
       : Prisma.empty;
     return prisma.$queryRaw<UserSummaryRow[]>`
       SELECT uuid, username, displayName
@@ -87,10 +88,13 @@ export class UserRepository {
     return user !== null;
   }
 
-  /** Resolves a public uuid to the internal id used for relations. */
+  /**
+   * Resolves a public uuid to the internal id used for relations. The uuid may be in
+   * either case; the users table compares bytes and stores uuids lowercased.
+   */
   async findIdByUuid(uuid: string): Promise<number | null> {
     const user = await prisma.user.findUnique({
-      where: { uuid },
+      where: { uuid: uuid.toLowerCase() },
       select: { id: true },
     });
     return user?.id ?? null;

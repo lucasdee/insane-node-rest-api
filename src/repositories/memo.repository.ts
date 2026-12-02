@@ -130,11 +130,12 @@ export class MemoRepository {
 
   /**
    * For permission checks only: the assignment of the user with this uuid to the memo,
-   * or null if they are not assigned. The result contains internal ids.
+   * or null if they are not assigned. The result contains internal ids. The uuid may be
+   * in either case; the users table compares bytes and stores uuids lowercased.
    */
   async findAssignment(memoId: number, userUuid: string): Promise<AssignmentAccess | null> {
     return prisma.memoOnUser.findFirst({
-      where: { memoId, user: { uuid: userUuid } },
+      where: { memoId, user: { uuid: userUuid.toLowerCase() } },
       select: { userId: true, assignedById: true, role: true },
     });
   }

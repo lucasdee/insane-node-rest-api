@@ -11,6 +11,7 @@ import { AuthTokens } from './types';
 import { User, UserSummary } from '../dtos/user.dto';
 import { Role } from '../generated/prisma/enums';
 import { assertPasswordFitsBcrypt } from '../utils/password';
+import { normalizeNewEmail } from '../utils/email';
 import { normalizeNewUsername, normalizeUsername } from '../utils/username';
 import { subjectFor, userIdFromSubject } from '../utils/jwtSubject';
 
@@ -97,8 +98,9 @@ const createTokens = async (userId: number, familyId: string): Promise<AuthToken
 
 export class UserService {
   async register(request: RegisterRequest): Promise<User> {
-    const { password, email, displayName } = request;
+    const { password, displayName } = request;
     const username = normalizeNewUsername(request.username);
+    const email = normalizeNewEmail(request.email);
     assertPasswordFitsBcrypt(password);
 
     if (await userRepository.existsByUsername(username)) {
