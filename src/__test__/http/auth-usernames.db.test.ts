@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
+import { prisma } from '../helpers/test-db';
 
-// Usernames are case-sensitive and stored in Unicode NFC; emails stay case-insensitive.
+// Usernames are case-sensitive and stored in Unicode NFC. Emails are stored lowercased in NFC,
+// so they stay unique regardless of case although the users table compares bytes.
 
 const register = (username: string, email: string, password = 'secret123') =>
   request(app).post('/auth/register').send({ username, password, email });
@@ -70,5 +72,41 @@ describe('emails', () => {
     await register('alice', 'alice@example.com');
 
     expect((await register('bob', 'Alice@Example.COM')).status).toBe(409);
+  });
+
+  it('rejects an email that is taken in another case and Unicode encoding', async () => {
+    // 'é' as one code point, then as 'E' plus a combining acute accent.
+    await register('alice', 'z\u00e9@example.com');
+
+    expect((await register('bob', 'ZE\u0301@example.com')).status).toBe(409);
+  });
+
+  it('stores and returns the email lowercased', async () => {
+    const res = await register('alice', 'Alice@Example.COM');
+
+    expect(res.status).toBe(201);
+    expect(res.body.email).toBe('alice@example.com');
+    expect(await prisma.user.findMany({ select: { email: true } })).toEqual([
+      { email: 'alice@example.com' },
+    ]);
+  });
+
+  it('rejects with 422 an email that lowercasing makes too long', async () => {
+    const domain = '@example.com';
+    // 'İ' (U+0130) lowercases to 'i' plus a combining dot, so 128 characters become 129.
+    const email = 'İ' + 'a'.repeat(128 - domain.length - 1) + domain;
+    expect(email).toHaveLength(128);
+
+    const res = await register('alice', email);
+
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual({
+      message: 'Validation failed',
+      details: {
+        'body.email': {
+          message: 'Please provide an email address that is at most 128 characters long',
+        },
+      },
+    });
   });
 });

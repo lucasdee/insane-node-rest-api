@@ -218,14 +218,14 @@ describe('MemoRepository', () => {
       ]);
     });
 
-    it('findAssignment finds the assignment by user uuid, with internal ids, or null', async () => {
+    it('findAssignment finds the assignment by user uuid in either case, with internal ids, or null', async () => {
       await memoRepository.assignMemoToUser(memoId, bob.id, alice.id, 'MOD');
+      const assignment = { userId: bob.id, assignedById: alice.id, role: 'MOD' };
 
-      expect(await memoRepository.findAssignment(memoId, bob.uuid)).toEqual({
-        userId: bob.id,
-        assignedById: alice.id,
-        role: 'MOD',
-      });
+      expect(await memoRepository.findAssignment(memoId, bob.uuid)).toEqual(assignment);
+      expect(await memoRepository.findAssignment(memoId, bob.uuid.toUpperCase())).toEqual(
+        assignment,
+      );
       expect(await memoRepository.findAssignment(memoId, carol.uuid)).toBeNull();
     });
 
