@@ -133,5 +133,5 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 - `main` is changed only through pull requests, which the owner reviews and merges by hand. Never commit to `main` directly.
 - One branch per change, made from an up-to-date `main`, named `<type>/<short-topic>` (`feat/memos-edit`, `fix/users-delete-lock-scope`, `docs/…`, `test/…`, `ci/…`, `chore/…`, `refactor/…`).
 - Conventional commit subjects with an optional scope: `feat(memos): …`, `fix(users): …`, `test: …`, `chore(deps): …`. The body explains the problem and why this fix, in prose.
-- Push the branch, then stop: the owner opens and merges the PR. Start the next change only after the merge.
+- Push the branch, then print a concise PR description (a title, plus a short body: what changed and why, and how it was tested) for the owner to paste into the PR. Then stop: the owner opens and merges the PR. Start the next change only after the merge.
 - CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to `main`: `npm audit --audit-level=high`, build, the generated-files diff, lint, format, the test type check, tests with coverage, and the migrations job.
