@@ -28,5 +28,13 @@ export default [
       'no-console': 'off',
     },
   },
+  {
+    // The Passenger entry point loads the compiled CommonJS server.
+    files: ['app.js'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
   prettier,
 ];
