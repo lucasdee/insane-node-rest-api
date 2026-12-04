@@ -29,6 +29,17 @@ export class Memo {
   @Example('2024-01-01T00:00:00.000Z')
   createdAt!: Date;
 
+  /** When the memo was last edited; its creation time if it never was. */
+  @Example('2024-01-02T00:00:00.000Z')
+  updatedAt!: Date;
+
+  /**
+   * Starts at 1 and goes up with every edit. Send it back as `expectedVersion` when saving
+   * an edit, so the save is refused if someone else changed the memo meanwhile.
+   */
+  @Example(2)
+  version!: number;
+
   /** The memo's tags, lowercased and sorted. */
   @Example(['groceries', 'home'])
   tags!: string[];
@@ -134,6 +145,15 @@ export class MemoUpdateRequest {
    */
   @Example(['groceries', 'home'])
   tags?: TagName[];
+
+  /**
+   * The memo's `version` the changes were made to. If the memo has another version by now,
+   * someone else changed it, and nothing is saved (409). Leave it out to save regardless.
+   * @isInt Please provide the memo's version as a whole number
+   * @minimum 1 Please provide the memo's version as a whole number of at least 1
+   */
+  @Example(2)
+  expectedVersion?: number;
 }
 
 export class MemoOnUserCreateRequest {

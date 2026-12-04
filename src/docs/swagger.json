@@ -145,6 +145,18 @@
 						"format": "date-time",
 						"example": "2024-01-01T00:00:00.000Z"
 					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time",
+						"description": "When the memo was last edited; its creation time if it never was.",
+						"example": "2024-01-02T00:00:00.000Z"
+					},
+					"version": {
+						"type": "number",
+						"format": "double",
+						"description": "Starts at 1 and goes up with every edit. Send it back as `expectedVersion` when saving\nan edit, so the save is refused if someone else changed the memo meanwhile.",
+						"example": 2
+					},
 					"tags": {
 						"items": {
 							"type": "string"
@@ -165,6 +177,8 @@
 					"authorUsername",
 					"authorDisplayName",
 					"createdAt",
+					"updatedAt",
+					"version",
 					"tags"
 				],
 				"type": "object",
@@ -337,6 +351,13 @@
 							"home"
 						],
 						"maxItems": 10
+					},
+					"expectedVersion": {
+						"type": "integer",
+						"format": "int32",
+						"description": "The memo's `version` the changes were made to. If the memo has another version by now,\nsomeone else changed it, and nothing is saved (409). Leave it out to save regardless.",
+						"example": 2,
+						"minimum": 1
 					}
 				},
 				"type": "object",
@@ -783,9 +804,12 @@
 					},
 					"403": {
 						"description": "Memo not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs"
+					},
+					"409": {
+						"description": "This memo was changed since you started editing it"
 					}
 				},
-				"description": "Changes a memo's title, content and tags. Fields left out stay as they are. Only\nthe memo's author, ADMINs and MODs can do this.",
+				"description": "Changes a memo's title, content and tags, and raises its version. Fields left out stay\nas they are. Only the memo's author, ADMINs and MODs can do this. With `expectedVersion`,\nthe changes are only saved while the memo still has that version.",
 				"tags": [
 					"Memos"
 				],

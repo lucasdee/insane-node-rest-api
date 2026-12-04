@@ -62,6 +62,9 @@ model Memo {
   author    User      @relation(fields: [authorId], references: [id])
   authorId  Int       @db.UnsignedInt
   createdAt DateTime  @default(now())
+  // Raised by every edit; PATCH /memos/{memoUuid} compares it to reject edits of a changed memo.
+  version   Int       @default(1) @db.UnsignedInt
+  updatedAt DateTime  @updatedAt
   users     MemoOnUser[]
   tags      MemoOnTag[]
 }
