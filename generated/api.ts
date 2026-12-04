@@ -82,6 +82,19 @@ export interface Memo {
    */
   createdAt: string;
   /**
+   * When the memo was last edited; its creation time if it never was.
+   * @format date-time
+   * @example "2024-01-02T00:00:00.000Z"
+   */
+  updatedAt: string;
+  /**
+   * Starts at 1 and goes up with every edit. Send it back as `expectedVersion` when saving
+   * an edit, so the save is refused if someone else changed the memo meanwhile.
+   * @format double
+   * @example 2
+   */
+  version: number;
+  /**
    * The memo's tags, lowercased and sorted.
    * @example ["groceries","home"]
    */
@@ -185,6 +198,14 @@ export interface MemoUpdateRequest {
    * @example ["groceries","home"]
    */
   tags?: TagName[];
+  /**
+   * The memo's `version` the changes were made to. If the memo has another version by now,
+   * someone else changed it, and nothing is saved (409). Leave it out to save regardless.
+   * @format int32
+   * @min 1
+   * @example 2
+   */
+  expectedVersion?: number;
 }
 
 export interface MemoOnUserCreateRequest {
@@ -692,7 +713,7 @@ export class Api<
       }),
 
     /**
-     * @description Changes a memo's title, content and tags. Fields left out stay as they are. Only the memo's author, ADMINs and MODs can do this.
+     * @description Changes a memo's title, content and tags, and raises its version. Fields left out stay as they are. Only the memo's author, ADMINs and MODs can do this. With `expectedVersion`, the changes are only saved while the memo still has that version.
      *
      * @tags Memos
      * @name UpdateMemo

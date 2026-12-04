@@ -172,6 +172,9 @@ describe('PATCH /memos/{memoUuid}', () => {
     ['more than 10 tags', { tags: tagList(11) }, 'body.tags'],
     ['a tag with a space', { tags: ['has space'] }, 'body.tags.$0'],
     ['an unknown property', { title: 'Title', authorId: 2 }, 'body.authorId'],
+    ['an expected version of 0', { title: 'Title', expectedVersion: 0 }, 'body.expectedVersion'],
+    ['a fractional expected version', { expectedVersion: 1.5 }, 'body.expectedVersion'],
+    ['a non-numeric expected version', { expectedVersion: 'x' }, 'body.expectedVersion'],
   ])('returns 422 for %s', async (_label, body, field) => {
     const res = await patch(body);
 

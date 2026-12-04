@@ -21,6 +21,8 @@ const toMemo = (memo: PublicMemo): Memo => ({
   authorUsername: memo.author.username,
   authorDisplayName: memo.author.displayName,
   createdAt: memo.createdAt,
+  updatedAt: memo.updatedAt,
+  version: memo.version,
   tags: memo.tags.map((t) => t.tag.name).sort(),
 });
 
@@ -58,6 +60,7 @@ export const normalizeTags = (tags: string[] = []): string[] => [
 ];
 
 const NO_ACCESS = 'Memo not found or you do not have access to it';
+const MEMO_CHANGED = 'This memo was changed since you started editing it';
 
 /**
  * What the caller may do with a memo: its internal id, its author's id, the caller's
@@ -161,9 +164,15 @@ export class MemoService {
    * given tags replace all current ones. Only the memo's author, MODs and ADMINs may
    * do this.
    */
+  /**
+   * Changes a memo. With `expectedVersion`, only while the memo still has that version, so
+   * an edit of a memo that changed since it was loaded is refused (409) instead of silently
+   * replacing those changes; without it, the last edit wins. Access is checked first, so a
+   * stale version on a memo the caller can't see still gets the same 403 as a missing memo.
+   */
   async updateMemo(
     memoUuid: string,
-    changes: { title?: string; content?: string; tags?: string[] },
+    changes: { title?: string; content?: string; tags?: string[]; expectedVersion?: number },
     userId: number,
   ): Promise<Memo> {
     const access = await this.requireAccess(memoUuid, userId);
@@ -171,15 +180,23 @@ export class MemoService {
       throw new ForbiddenError("Only the memo's author, ADMINs and MODs can edit it");
     }
 
-    const { title, content, tags } = changes;
-    return toMemo(
-      await memoRepository.updateMemo(access.id, {
+    const { title, content, tags, expectedVersion } = changes;
+    const memo = await memoRepository.updateMemo(
+      access.id,
+      {
         title,
         content,
         // Undefined keeps the tags, while an empty list removes them all.
         tagNames: tags === undefined ? undefined : normalizeTags(tags),
-      }),
+      },
+      expectedVersion,
     );
+    if (!memo) {
+      // Without a version to compare, nothing matched only because the memo was deleted.
+      if (expectedVersion === undefined) throw new ForbiddenError(NO_ACCESS);
+      throw new ConflictError(MEMO_CHANGED);
+    }
+    return toMemo(memo);
   }
 
   /**

@@ -1,6 +1,7 @@
 import { prisma } from '../config/db';
 import { Role } from '../generated/prisma/enums';
 import { userSummarySelect } from './user.repository';
+import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
 import {
   MemoGetPayload,
   MemoOnUserGetPayload,
@@ -18,6 +19,8 @@ export const publicMemoSelect = {
   title: true,
   content: true,
   createdAt: true,
+  updatedAt: true,
+  version: true,
   author: { select: { uuid: true, username: true, displayName: true } },
   tags: { select: { tag: { select: { name: true } } } },
 } satisfies MemoSelect;
@@ -70,10 +73,13 @@ export type TagFilter = { tags: string[]; match: 'all' | 'any' };
 /** A tag on the user's memos, with how many of them carry it. */
 export type UserTagCount = { name: string; _count: { memos: number } };
 
-/** Creates the tags that don't exist yet. INSERT IGNORE makes concurrent calls safe. */
-const ensureTags = async (names: string[]) => {
+/**
+ * Creates the tags that don't exist yet, with `client` (a transaction's, or the default).
+ * INSERT IGNORE makes concurrent calls safe.
+ */
+const ensureTags = async (names: string[], client: Pick<typeof prisma, 'tag'> = prisma) => {
   if (names.length > 0) {
-    await prisma.tag.createMany({ data: names.map((name) => ({ name })), skipDuplicates: true });
+    await client.tag.createMany({ data: names.map((name) => ({ name })), skipDuplicates: true });
   }
 };
 
@@ -184,21 +190,46 @@ export class MemoRepository {
   }
 
   /**
-   * Changes a memo's title and content. Given `tagNames` replace all of its tags; Prisma
-   * runs the nested delete and create in one transaction. `tagNames` must already be
-   * normalized.
+   * Changes a memo's title and content and raises its version (Prisma sets `updatedAt`).
+   * Given `tagNames` replace all of its tags, and must already be normalized.
+   *
+   * With `expectedVersion`, the memo is only changed while it still has that version, and
+   * null is returned otherwise: the caller's edit was based on a memo that changed since.
+   * Null is also returned when the memo was deleted meanwhile. The version is checked by
+   * the conditional updateMany itself, not read first: it locks the row, so of two edits
+   * of the same version, the second waits, then finds the version raised and changes
+   * nothing. New tags are created and the memo's tags replaced in the same transaction,
+   * after that check, so a refused edit leaves no trace. With no
+   * changes at all, the memo is only read, so its version stays and other editors' saves
+   * aren't refused for nothing.
    */
-  async updateMemo(memoId: number, { title, content, tagNames }: MemoChanges): Promise<PublicMemo> {
-    if (tagNames) await ensureTags(tagNames);
-    return prisma.memo.update({
-      where: { id: memoId },
-      data: {
-        title,
-        content,
-        ...(tagNames && { tags: { deleteMany: {}, create: connectTags(tagNames) } }),
-      },
-      select: publicMemoSelect,
-    });
+  async updateMemo(
+    memoId: number,
+    { title, content, tagNames }: MemoChanges,
+    expectedVersion?: number,
+  ): Promise<PublicMemo | null> {
+    const version = expectedVersion === undefined ? {} : { version: expectedVersion };
+    if (title === undefined && content === undefined && tagNames === undefined) {
+      return prisma.memo.findFirst({ where: { id: memoId, ...version }, select: publicMemoSelect });
+    }
+    return retryOnWriteConflict(() =>
+      prisma.$transaction(async (tx) => {
+        const { count } = await tx.memo.updateMany({
+          where: { id: memoId, ...version },
+          data: { title, content, version: { increment: 1 } },
+        });
+        if (count === 0) return null;
+        if (tagNames) {
+          await ensureTags(tagNames, tx);
+          await tx.memo.update({
+            where: { id: memoId },
+            data: { tags: { deleteMany: {}, create: connectTags(tagNames) } },
+            select: { id: true },
+          });
+        }
+        return tx.memo.findUniqueOrThrow({ where: { id: memoId }, select: publicMemoSelect });
+      }),
+    );
   }
 
   /**

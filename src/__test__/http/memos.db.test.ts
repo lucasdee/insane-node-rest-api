@@ -7,6 +7,7 @@ import {
   deleteAssignment,
   prisma,
   seedUser,
+  snapshotDb,
   updateAssignment,
   type Role,
 } from '../helpers/test-db';
@@ -31,7 +32,7 @@ const getMemo = (user: User, memoUuid: string) =>
 const patchMemo = (
   user: User,
   memoUuid: string,
-  changes: { title?: string; content?: string; tags?: string[] },
+  changes: { title?: string; content?: string; tags?: string[]; expectedVersion?: number },
 ) => request(app).patch(`/memos/${memoUuid}`).set('Authorization', bearer(user.id)).send(changes);
 
 const deleteMemo = (user: User, memoUuid: string) =>
@@ -391,6 +392,114 @@ describe('PATCH /memos/{memoUuid}', () => {
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+  });
+});
+
+describe('PATCH /memos/{memoUuid} versions', () => {
+  const CHANGED = { message: 'This memo was changed since you started editing it' };
+
+  it('starts new memos at version 1, last updated when created', async () => {
+    const created = (await createMemo(alice)).body;
+
+    expect(created.version).toBe(1);
+    expect(created.updatedAt).toBe(created.createdAt);
+    expect((await listMemos(alice)).body[0].memo).toMatchObject({
+      version: 1,
+      updatedAt: created.updatedAt,
+    });
+  });
+
+  it('raises the version and updatedAt with every edit, tags only included', async () => {
+    const created = (await createMemo(alice, 'Memo', 'Content', ['home'])).body;
+
+    const titled = (await patchMemo(alice, created.uuid, { title: 'Edited' })).body;
+    const tagged = (await patchMemo(alice, created.uuid, { tags: ['work'] })).body;
+
+    expect([titled.version, tagged.version]).toEqual([2, 3]);
+    expect(Date.parse(titled.updatedAt)).toBeGreaterThanOrEqual(Date.parse(created.updatedAt));
+    expect(Date.parse(tagged.updatedAt)).toBeGreaterThanOrEqual(Date.parse(titled.updatedAt));
+    expect(tagged.createdAt).toBe(created.createdAt);
+    expect((await getMemo(alice, created.uuid)).body.memo.version).toBe(3);
+  });
+
+  it('leaves the version alone when the memo is shared or unshared', async () => {
+    const memoUuid = await memoBy(alice);
+
+    await assign(alice, memoUuid, bob.uuid, 'MOD');
+    await removeAssignment(alice, memoUuid, bob.uuid);
+
+    expect((await getMemo(alice, memoUuid)).body.memo.version).toBe(1);
+  });
+
+  it('saves an edit made to the current version', async () => {
+    const memoUuid = await memoBy(alice);
+
+    const res = await patchMemo(alice, memoUuid, { title: 'Edited', expectedVersion: 1 });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ title: 'Edited', version: 2 });
+  });
+
+  it('refuses an edit made to an older version, changing nothing', async () => {
+    const memoUuid = (await createMemo(alice, 'Memo', 'Content', ['home'])).body.uuid;
+    await assign(alice, memoUuid, bob.uuid, 'MOD');
+    await patchMemo(bob, memoUuid, { content: 'Bob’s edit', expectedVersion: 1 });
+    const before = await snapshotDb();
+
+    const res = await patchMemo(alice, memoUuid, {
+      title: 'Alice’s edit',
+      tags: ['work'],
+      expectedVersion: 1,
+    });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual(CHANGED);
+    expect(await snapshotDb()).toEqual(before);
+  });
+
+  it('saves without a version regardless, so the last edit wins', async () => {
+    const memoUuid = await memoBy(alice);
+    await patchMemo(alice, memoUuid, { title: 'First' });
+
+    const res = await patchMemo(alice, memoUuid, { title: 'Second' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ title: 'Second', version: 3 });
+  });
+
+  it('checks the version without changing it for an empty body', async () => {
+    const memoUuid = await memoBy(alice);
+
+    expect((await patchMemo(alice, memoUuid, { expectedVersion: 1 })).body.version).toBe(1);
+    expect((await patchMemo(alice, memoUuid, { expectedVersion: 2 })).status).toBe(409);
+  });
+
+  it('answers 403, not 409, for an old version of a memo the caller can’t see', async () => {
+    const memoUuid = await memoBy(alice);
+    await patchMemo(alice, memoUuid, { title: 'Edited' });
+
+    const res = await patchMemo(bob, memoUuid, { title: 'Probe', expectedVersion: 1 });
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+  });
+
+  it('lets only one of two simultaneous edits of the same version through', async () => {
+    const memoUuid = (await createMemo(alice, 'Memo', 'Content', ['home'])).body.uuid;
+    await assign(alice, memoUuid, bob.uuid, 'ADMIN');
+
+    const results = await Promise.all([
+      patchMemo(alice, memoUuid, { title: 'Alice', tags: ['a'], expectedVersion: 1 }),
+      patchMemo(bob, memoUuid, { title: 'Bob', tags: ['b'], expectedVersion: 1 }),
+    ]);
+
+    expect(results.map((res) => res.status).sort()).toEqual([200, 409]);
+    const winner = results.find((res) => res.status === 200)!.body;
+    expect((await getMemo(alice, memoUuid)).body.memo).toMatchObject({
+      title: winner.title,
+      tags: winner.tags,
+      version: 2,
+    });
   });
 });
 
@@ -935,14 +1044,19 @@ describe('memo data exposure', () => {
     'createdAt',
     'tags',
     'title',
+    'updatedAt',
     'uuid',
+    'version',
   ];
   const MEMO_ON_USER_FIELDS = ['assignedAt', 'assignedByUuid', 'memoUuid', 'role', 'userUuid'];
 
-  /** Fails if any numeric value, such as an internal id, appears anywhere in the body. */
+  /**
+   * Fails if any numeric value, such as an internal id, appears anywhere in the body. A
+   * memo's version is the one number meant to be public.
+   */
   const expectNoNumbers = (body: unknown) => {
-    JSON.stringify(body, (_key, value: unknown) => {
-      expect(typeof value).not.toBe('number');
+    JSON.stringify(body, (key, value: unknown) => {
+      if (key !== 'version') expect(typeof value).not.toBe('number');
       return value;
     });
   };

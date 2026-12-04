@@ -3,7 +3,16 @@ import type { User } from '../../generated/prisma/client';
 import { memoRepository, type PublicMemo } from '../../repositories/memo.repository';
 import { memoIdOf, prisma, seedUser } from '../helpers/test-db';
 
-const PUBLIC_MEMO_KEYS = ['author', 'content', 'createdAt', 'tags', 'title', 'uuid'];
+const PUBLIC_MEMO_KEYS = [
+  'author',
+  'content',
+  'createdAt',
+  'tags',
+  'title',
+  'updatedAt',
+  'uuid',
+  'version',
+];
 const UNKNOWN_UUID = '00000000-0000-4000-8000-000000000000';
 
 let alice: User;
@@ -259,14 +268,14 @@ describe('MemoRepository', () => {
     });
 
     it('without tags changes only the given fields and keeps the tags', async () => {
-      const memo = await memoRepository.updateMemo(memoId, { title: 'New title' });
+      const memo = (await memoRepository.updateMemo(memoId, { title: 'New title' }))!;
 
-      expect(memo).toMatchObject({ title: 'New title', content: 'Content' });
+      expect(memo).toMatchObject({ title: 'New title', content: 'Content', version: 2 });
       expect(tagNames(memo)).toEqual(['home', 'work']);
     });
 
     it('with tags replaces all of them, keeping the tags themselves', async () => {
-      const memo = await memoRepository.updateMemo(memoId, { tagNames: ['work', 'new'] });
+      const memo = (await memoRepository.updateMemo(memoId, { tagNames: ['work', 'new'] }))!;
 
       expect(tagNames(memo)).toEqual(['new', 'work']);
       expect((await prisma.tag.findMany()).map((t) => t.name).sort()).toEqual([
@@ -277,7 +286,7 @@ describe('MemoRepository', () => {
     });
 
     it('with an empty tag list removes all tags', async () => {
-      const memo = await memoRepository.updateMemo(memoId, { tagNames: [] });
+      const memo = (await memoRepository.updateMemo(memoId, { tagNames: [] }))!;
 
       expect(memo.tags).toEqual([]);
       expect(await prisma.memoOnTag.count()).toBe(0);
@@ -298,10 +307,27 @@ describe('MemoRepository', () => {
       expect(tagNames(memo)).toEqual(['home', 'work']);
     });
 
-    it('rejects a memo that does not exist', async () => {
-      await expect(
-        memoRepository.updateMemo(memoId + 1000, { title: 'New title' }),
-      ).rejects.toMatchObject({ code: 'P2025' });
+    it('returns null for a memo that does not exist', async () => {
+      expect(await memoRepository.updateMemo(memoId + 1000, { title: 'New title' })).toBeNull();
+    });
+
+    it('changes the memo only while it has the expected version', async () => {
+      expect(await memoRepository.updateMemo(memoId, { title: 'Old' }, 2)).toBeNull();
+      expect(await memoRepository.updateMemo(memoId, { title: 'Current' }, 1)).toMatchObject({
+        title: 'Current',
+        version: 2,
+      });
+    });
+
+    it('creates no tags for an edit of another version', async () => {
+      await memoRepository.updateMemo(memoId, { tagNames: ['new'] }, 2);
+
+      expect((await prisma.tag.findMany()).map((t) => t.name).sort()).toEqual(['home', 'work']);
+    });
+
+    it('only reads the memo when there is nothing to change', async () => {
+      expect(await memoRepository.updateMemo(memoId, {}, 1)).toMatchObject({ version: 1 });
+      expect(await memoRepository.updateMemo(memoId, {}, 2)).toBeNull();
     });
   });
 

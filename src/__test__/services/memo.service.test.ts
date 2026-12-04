@@ -29,6 +29,7 @@ const memos = vi.mocked(memoRepository);
 const users = vi.mocked(userRepository);
 
 const createdAt = new Date('2026-01-01T00:00:00.000Z');
+const updatedAt = new Date('2026-01-03T00:00:00.000Z');
 const assignedAt = new Date('2026-01-02T00:00:00.000Z');
 
 /** A memo as the repository returns it (Prisma's nested select shape). */
@@ -37,6 +38,8 @@ const publicMemo = {
   title: 'Title',
   content: 'Content',
   createdAt,
+  updatedAt,
+  version: 2,
   author: { uuid: 'alice-uuid', username: 'alice', displayName: 'Alice' },
   tags: [] as { tag: { name: string } }[],
 };
@@ -50,6 +53,8 @@ const memoDto = {
   authorUsername: 'alice',
   authorDisplayName: 'Alice',
   createdAt,
+  updatedAt,
+  version: 2,
   tags: [] as string[],
 };
 
@@ -190,11 +195,11 @@ describe('MemoService.updateMemo', () => {
         tags: ['home'],
       });
       expect(memos.findMemoAccess).toHaveBeenCalledWith('memo-uuid', 1);
-      expect(memos.updateMemo).toHaveBeenCalledWith(10, {
-        title: 'New',
-        content: 'Changed',
-        tagNames: ['home'],
-      });
+      expect(memos.updateMemo).toHaveBeenCalledWith(
+        10,
+        { title: 'New', content: 'Changed', tagNames: ['home'] },
+        undefined,
+      );
     },
   );
 
@@ -214,11 +219,11 @@ describe('MemoService.updateMemo', () => {
 
     await memoService.updateMemo('memo-uuid', { content: 'Changed' }, 1);
 
-    expect(memos.updateMemo).toHaveBeenCalledWith(10, {
-      title: undefined,
-      content: 'Changed',
-      tagNames: undefined,
-    });
+    expect(memos.updateMemo).toHaveBeenCalledWith(
+      10,
+      { title: undefined, content: 'Changed', tagNames: undefined },
+      undefined,
+    );
   });
 
   it('removes all tags when given an empty list', async () => {
@@ -227,7 +232,11 @@ describe('MemoService.updateMemo', () => {
 
     await memoService.updateMemo('memo-uuid', { tags: [] }, 1);
 
-    expect(memos.updateMemo).toHaveBeenCalledWith(10, expect.objectContaining({ tagNames: [] }));
+    expect(memos.updateMemo).toHaveBeenCalledWith(
+      10,
+      expect.objectContaining({ tagNames: [] }),
+      undefined,
+    );
   });
 
   it.each([
@@ -249,6 +258,37 @@ describe('MemoService.updateMemo', () => {
       new ForbiddenError("Only the memo's author, ADMINs and MODs can edit it"),
     );
     expect(memos.updateMemo).not.toHaveBeenCalled();
+  });
+
+  it('passes the expected version on to the repository', async () => {
+    memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('ADMIN'));
+    memos.updateMemo.mockResolvedValue(publicMemo);
+
+    await memoService.updateMemo('memo-uuid', { title: 'New', expectedVersion: 1 }, 1);
+
+    expect(memos.updateMemo).toHaveBeenCalledWith(
+      10,
+      { title: 'New', content: undefined, tagNames: undefined },
+      1,
+    );
+  });
+
+  it('refuses an edit of a memo that has another version by now', async () => {
+    memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('ADMIN'));
+    memos.updateMemo.mockResolvedValue(null);
+
+    await expect(
+      memoService.updateMemo('memo-uuid', { title: 'New', expectedVersion: 1 }, 1),
+    ).rejects.toThrow(new ConflictError('This memo was changed since you started editing it'));
+  });
+
+  it('answers as for a missing memo when it was deleted during an edit without a version', async () => {
+    memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('ADMIN'));
+    memos.updateMemo.mockResolvedValue(null);
+
+    await expect(memoService.updateMemo('memo-uuid', { title: 'New' }, 1)).rejects.toThrow(
+      new ForbiddenError('Memo not found or you do not have access to it'),
+    );
   });
 });
 

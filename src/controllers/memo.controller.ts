@@ -103,8 +103,9 @@ export class MemosController extends Controller {
   }
 
   /**
-   * Changes a memo's title, content and tags. Fields left out stay as they are. Only
-   * the memo's author, ADMINs and MODs can do this.
+   * Changes a memo's title, content and tags, and raises its version. Fields left out stay
+   * as they are. Only the memo's author, ADMINs and MODs can do this. With `expectedVersion`,
+   * the changes are only saved while the memo still has that version.
    */
   @Patch('{memoUuid}')
   @Security('jwt')
@@ -112,6 +113,7 @@ export class MemosController extends Controller {
     403,
     'Memo not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs',
   )
+  @Response(409, 'This memo was changed since you started editing it')
   public async updateMemo(
     @Request() req: AuthenticatedRequest,
     @Path() memoUuid: string,
