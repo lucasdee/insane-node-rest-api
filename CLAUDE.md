@@ -86,7 +86,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 **Database writes**
 
-- Transactions that can deadlock go through `retryOnWriteConflict` (P2034), and their queries must be rebuilt on every attempt. Delete by indexed columns in separate statements instead of one `OR`, which locks the whole table (see `deleteUserWithContent`).
+- Transactions that can deadlock go through `retryOnWriteConflict` (P2034), and their queries must be rebuilt on every attempt. A single statement can deadlock too: concurrent `INSERT IGNORE`s of the same new unique values do (see `ensureTags`), so insert such values sorted and retry them. Delete by indexed columns in separate statements instead of one `OR`, which locks the whole table (see `deleteUserWithContent`).
 - Prefer `deleteMany`/`updateMany` with a count where a concurrent request may already have removed the row.
 - Memo edits are checked against the memo's `version` by the conditional `updateMany` that raises it (`MemoRepository.updateMemo`), never by reading the version first: the update locks the row, so of two edits of the same version only one matches. Anything else the edit writes (new tags, tag links) goes in the same transaction, after that check, so a refused edit (409) changes nothing.
 
