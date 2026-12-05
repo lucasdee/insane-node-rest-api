@@ -2,6 +2,37 @@
 
 A compact, fully-typed REST API starter using Node.js, TypeScript, Express, Prisma (MySQL/MariaDB), and tsoa for OpenAPI generation.
 
+## Start a project from this template
+
+This repository is a GitHub template, made to be used with [insane-react-pwa](https://github.com/lucasdee/insane-react-pwa), its frontend. Below, `myapp-api` and `myapp-pwa` stand for your two repositories, checked out next to each other.
+
+1. Create your repository from the template (or use **Use this template** on GitHub), then install:
+
+   ```bash
+   gh repo create myapp-api --template lucasdee/insane-node-rest-api --public --clone
+   cd myapp-api
+   npm install
+   ```
+
+   Keep it public, or give the frontend's CI a `token` for checking it out: that CI checks out this repository to compare the API types and to run its end-to-end tests.
+
+2. Rename the project:
+   - `name`, `description` and `author` in `package.json`, then `npm install` to update `package-lock.json`. `npm run build` then regenerates `src/docs/swagger.json` and `generated/api.ts`, whose title comes from `package.json`; commit them.
+   - The test database in `compose.test.yml`: its compose project `name`, and its port 3308 if another project on your machine uses it (change the default there and in `vitest.config.mts`, or set `TEST_DB_PORT`). 3307 is the frontend's end-to-end database.
+   - The README title, the links to the frontend in this README and `CLAUDE.md` (`insane-react-pwa`, `../insane-react-pwa`), and the copyright holder in `LICENSE`.
+
+   Afterwards, `git grep -n insane` finds nothing.
+
+3. Create `.env` from `.env.example` (see [Environment](#environment)), with new random JWT secrets, your database, and the frontend's origin as `CORS_ORIGIN`. Then create the tables with `npx prisma migrate deploy`. The tests need no `.env`.
+
+4. Replace the items example with your own domain:
+   - `prisma/schema.prisma` and a new migration (see [Database Migrations](#database-migrations)),
+   - `src/dtos/item.dto.ts`, `src/repositories/item.repository.ts`, `src/services/item.service.ts` and `src/controllers/item.controller.ts`,
+   - their tests (`items.db.test.ts`, `item.service.test.ts`, `item.repository.db.test.ts`), and `resetDb`, `snapshotDb` and `seedItem` in `src/__test__/helpers/test-db.ts`,
+   - [Items & Users](#items--users) in this README, and "What this is" and "Item access" in `CLAUDE.md`.
+
+   Keep the rules `CLAUDE.md` lists under "Invariants", such as the same 403 for someone else's data as for missing data. After changing the API, `npm run build`, commit the generated files, and run `npm run types:sync` in the frontend.
+
 ## Features
 
 - TypeScript + Express server
