@@ -12,7 +12,7 @@ type UserRow = {
   password: string;
   email: string;
   displayName: string | null;
-  role: 'USER' | 'MOD' | 'ADMIN';
+  role: 'USER' | 'ADMIN';
   createdAt: Date;
 };
 

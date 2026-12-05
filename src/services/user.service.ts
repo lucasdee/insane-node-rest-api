@@ -190,8 +190,8 @@ export class UserService {
   }
 
   /**
-   * Deletes the user's account after checking their password, with their memos and
-   * every assignment they made or have; see `userRepository.deleteUserWithContent`.
+   * Deletes the user's account after checking their password, with their items and
+   * sessions; see `userRepository.deleteUserWithContent`.
    * A wrong password is a ForbiddenError (403), not an AuthError: the caller is signed
    * in, and a 401 would make clients refresh their token and retry.
    */

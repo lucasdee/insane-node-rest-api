@@ -22,7 +22,7 @@ import { clearRefreshCookie } from '../utils/cookie';
 @Tags('Users')
 export class UserController extends Controller {
   /**
-   * Lists other users, ordered by username, for example to pick whom to assign a memo to.
+   * Lists other users, ordered by username, for example to pick one to share something with.
    * Only uuid, username and display name are returned. You are never in the list.
    * @param search Only users whose username or display name contains this, ignoring case.
    * @minLength search 1 Please provide at least 1 character to search for
@@ -57,9 +57,8 @@ export class UserController extends Controller {
   }
 
   /**
-   * Deletes your account, after checking your password. With it go the memos you wrote
-   * (for everyone they are assigned to), the assignments you made to other users' memos,
-   * your own assignments to them, and all your sessions. Tags stay. This can't be undone.
+   * Deletes your account, after checking your password. With it go your items and all your
+   * sessions. This can't be undone.
    * Access tokens already issued stay valid until they expire, but no longer find the account.
    */
   @Delete('me')

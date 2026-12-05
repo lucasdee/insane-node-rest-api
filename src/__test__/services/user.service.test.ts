@@ -345,7 +345,6 @@ describe('UserService.revokeExpiredTokens', () => {
 
   it.each([
     ['a USER', { role: 'USER' }],
-    ['a MOD', { role: 'MOD' }],
     ['a deleted user', null],
   ])('forbids %s', async (_label, user) => {
     users.findById.mockResolvedValue(user as never);

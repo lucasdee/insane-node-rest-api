@@ -4,7 +4,7 @@ Guidance for Claude Code (and anyone else) working in this repository. The [READ
 
 ## What this is
 
-A REST API for **memos**: users write memos, tag them, and share them with other users, each with a role on that memo (`USER`, `MOD`, `ADMIN`). It has JWT auth with rotating refresh tokens. It is the backend of [insane-react-pwa](https://github.com/lucasdee/insane-react-pwa), usually checked out next to this repo (`../insane-react-pwa`).
+A template for REST APIs: users register and log in, with JWT auth and rotating refresh tokens, and manage their own **items**, a minimal example of data that belongs to one user (title and content; only the author can see or change an item). Replace the items with your own domain. It is the backend of the [insane-react-pwa](https://github.com/lucasdee/insane-react-pwa) template, usually checked out next to this repo (`../insane-react-pwa`).
 
 Stack: Node ≥ 26, TypeScript 6, Express 5, tsoa 7 (RC) for routes, validation and the OpenAPI spec, Prisma 7 with the MariaDB driver adapter (MySQL/MariaDB), Vitest 5, ESLint 10 and Prettier. The output is CommonJS (`module: nodenext`, no `"type": "module"`).
 
@@ -18,7 +18,7 @@ npm run test:db        # *.db.test.ts against MariaDB in Docker (compose.test.ym
 npm run test:coverage  # everything once, as CI runs it
 npm run lint && npm run format          # ESLint, Prettier check (format:fix writes)
 npx tsc --noEmit -p src/__test__/tsconfig.json   # type-check the tests (the build leaves them out)
-npx vitest run src/__test__/http/memos.db.test.ts # one file
+npx vitest run src/__test__/http/items.db.test.ts # one file
 ```
 
 Before calling a change done, run what CI runs: build, `git status` (the generated files must be committed, see below), lint, format, the test type check, and all tests.
@@ -52,28 +52,26 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 - Controllers take `req.user!.userId` from `AuthenticatedRequest` and call one service method. They hold no business logic, apart from setting cookies.
 - Services throw the errors from `src/errors.ts`, and `errorHandler` turns them into `{ message }` JSON. For a 422 from a check that runs after tsoa validation, throw tsoa's `ValidateError` in the same shape tsoa uses (see `utils/username.ts`, `utils/password.ts`).
 - Repositories return only what a `public*Select` / `userSummarySelect` allows, typed with Prisma's `GetPayload`. Methods that return internal ids or password hashes say so in their doc comment and are only for permission or credential checks.
-- Services and repositories are classes exported as singletons (`memoService`, `userRepository`, …), which tests replace with `vi.mock`.
+- Services and repositories are classes exported as singletons (`itemService`, `userRepository`, …), which tests replace with `vi.mock`.
 - Import Prisma types from `../generated/prisma/client`, `/enums` or `/models`, not from `@prisma/client`.
 
 ## Invariants: don't break these
 
 **Exposure**
 
-- Numeric database ids never leave the API. Users and memos are addressed by `uuid`; the service maps uuid → id.
+- Numeric database ids never leave the API. Users and items are addressed by `uuid`; the service maps uuid → id.
 - New columns stay private until they are added to a select allowlist. Passwords are omitted globally and only loaded by `findCredentials*`.
 - Unexpected errors return a generic 500, and Prisma errors return generic messages (`errorHandler`); details are only logged.
 
-**Memo access**
+**Item access**
 
-- Someone without access to a memo gets the same `403 "Memo not found or you do not have access to it"` as for a memo that doesn't exist, so uuids can't be probed. Check access before looking anything else up (see `MemoService.requireAccess`).
-- The permission rules (author vs. per-memo role, who may assign or remove whom, the author's assignment can't be removed) live in `memo.service.ts` and are documented in the README's table. Change both together.
-- Uniqueness races are settled by the database's constraint (catch P2002 → `ConflictError`), not by checking first.
+- Someone else's item gets the same `403 "Item not found or you do not have access to it"` as an item that doesn't exist, so uuids can't be probed. Check ownership before anything else (`ItemService.requireOwnItem`), so callers without access learn nothing from later checks either. Keep this when adding data that can be shared.
 
 **Users and text**
 
 - The `users` table is `utf8mb4_bin`, so usernames are case-sensitive. It is set for the whole table by migration `20261202120000_users_table_binary`, because Prisma can't declare a collation. A test checks that every text column of `users` is binary.
-- Usernames are stored and looked up in NFC (`normalizeUsername`). Emails are NFC and lowercased (`normalizeEmail`). Lengths are checked again after normalizing (`normalizeNew*`). Tags are trimmed, lowercased and de-duplicated (`normalizeTags`).
-- Uuids are lowercased before lookups on `users` (`findIdByUuid`, `findAssignment`), so either case is accepted.
+- Usernames are stored and looked up in NFC (`normalizeUsername`). Emails are NFC and lowercased (`normalizeEmail`). Lengths are checked again after normalizing (`normalizeNew*`).
+- The `users` table compares bytes and stores uuids lowercased, so a lookup on it by uuid must lowercase the uuid first to accept either case. Other tables use `utf8mb4_unicode_ci`, which ignores case.
 - User search is raw SQL with `COLLATE utf8mb4_unicode_ci` to ignore case and accents. Escape LIKE wildcards (`likeContaining`).
 
 **Auth**
@@ -86,9 +84,10 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 **Database writes**
 
-- Transactions that can deadlock go through `retryOnWriteConflict` (P2034), and their queries must be rebuilt on every attempt. A single statement can deadlock too: concurrent `INSERT IGNORE`s of the same new unique values do (see `ensureTags`), so insert such values sorted and retry them. Delete by indexed columns in separate statements instead of one `OR`, which locks the whole table (see `deleteUserWithContent`).
-- Prefer `deleteMany`/`updateMany` with a count where a concurrent request may already have removed the row.
-- Memo edits are checked against the memo's `version` by the conditional `updateMany` that raises it (`MemoRepository.updateMemo`), never by reading the version first: the update locks the row, so of two edits of the same version only one matches. Anything else the edit writes (new tags, tag links) goes in the same transaction, after that check, so a refused edit (409) changes nothing.
+- Transactions that can deadlock go through `retryOnWriteConflict` (P2034), and their queries must be rebuilt on every attempt. A single statement can deadlock too: concurrent `INSERT IGNORE`s of the same new unique values do, so insert such values sorted and retry them. Delete by indexed columns in separate statements instead of one `OR`, which locks the whole table.
+- Uniqueness races are settled by the database's constraint (catch P2002 → `ConflictError`), not by checking first.
+- Prefer `deleteMany`/`updateMany` with a count where a concurrent request may already have removed the row, and put the ownership condition in their `where` (see `ItemRepository.updateOwned` / `deleteOwned`).
+- Deleting a user relies on the foreign keys' `ON DELETE CASCADE` (items, refresh tokens). Give new user-owned tables the same, and an index on the owner column, so the cascade locks only that user's rows.
 
 ## Changing the API (tsoa)
 
@@ -118,7 +117,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 - Tests live in `src/__test__/`, mirroring `src/` (`http/`, `services/`, `repositories/`, `utils/`, `middlewares/`, `config/`), and import from `vitest` explicitly.
 - **unit** project (`*.test.ts`): mocks the repositories or `config/db`, needs no database. HTTP tests use `supertest` against `app`.
-- **db** project (`*.db.test.ts`): runs against the real MariaDB from `compose.test.yml`. `db/global-setup.ts` starts it and runs `migrate deploy`, and `db/setup.ts` calls `resetDb` before every test. Files run one at a time. Seed data with `helpers/test-db.ts` (`seedUser`, `seedRefreshToken`, `updateAssignment`, `snapshotDb` to show nothing changed), and authenticate with `helpers/tokens.ts` (`bearer(user.id)`).
+- **db** project (`*.db.test.ts`): runs against the real MariaDB from `compose.test.yml`. `db/global-setup.ts` starts it and runs `migrate deploy`, and `db/setup.ts` calls `resetDb` before every test. Files run one at a time. Seed data with `helpers/test-db.ts` (`seedUser`, `seedRefreshToken`, `seedItem`, `snapshotDb` to show nothing changed), and authenticate with `helpers/tokens.ts` (`bearer(user.id)`).
 - Anything that depends on SQL behaviour (collations, cascades, constraints, locking, raw queries) needs a db test; a mocked Prisma can't show it.
 - Rate limits are off in tests (`RATE_LIMIT_ENABLED=false`); `rate-limit.test.ts` turns them back on.
 - The tests have their own `src/__test__/tsconfig.json` (bundler resolution), which `tsconfig.main.json` excludes.
@@ -132,7 +131,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 ## Git workflow
 
 - `main` is changed only through pull requests, which the owner reviews and merges by hand. Never commit to `main` directly.
-- One branch per change, made from an up-to-date `main`, named `<type>/<short-topic>` (`feat/memos-edit`, `fix/users-delete-lock-scope`, `docs/…`, `test/…`, `ci/…`, `chore/…`, `refactor/…`).
-- Conventional commit subjects with an optional scope: `feat(memos): …`, `fix(users): …`, `test: …`, `chore(deps): …`. The body explains the problem and why this fix, in prose.
+- One branch per change, made from an up-to-date `main`, named `<type>/<short-topic>` (`feat/items-paging`, `fix/users-delete-lock-scope`, `docs/…`, `test/…`, `ci/…`, `chore/…`, `refactor/…`).
+- Conventional commit subjects with an optional scope: `feat(items): …`, `fix(users): …`, `test: …`, `chore(deps): …`. The body explains the problem and why this fix, in prose.
 - Push the branch, then print a concise PR description (a title, plus a short body: what changed and why, and how it was tested) as raw Markdown in a code block, for the owner to paste into the PR. Then stop: the owner opens and merges the PR. Start the next change only after the merge.
 - CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to `main`: `npm audit --audit-level=high`, build, the generated-files diff, lint, format, the test type check, tests with coverage, and the migrations job.

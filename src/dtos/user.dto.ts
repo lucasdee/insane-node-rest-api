@@ -14,7 +14,7 @@ export class User {
   displayName?: string | null;
 
   @Example('USER')
-  role!: 'USER' | 'MOD' | 'ADMIN';
+  role!: 'USER' | 'ADMIN';
 
   @Example('2024-01-01T00:00:00.000Z')
   createdAt!: Date;

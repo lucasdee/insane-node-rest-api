@@ -9,7 +9,7 @@ services:
     image: mariadb:11.4
     environment:
       MARIADB_ROOT_PASSWORD: test
-      MARIADB_DATABASE: memotag_test
+      MARIADB_DATABASE: app_test
     ports:
       # Only on this machine: the root password is no secret. 3307 is the PWA's E2E database.
       - '127.0.0.1:${TEST_DB_PORT:-3308}:3306'

@@ -30,7 +30,7 @@ export interface User {
   /** @example "John Doe" */
   displayName?: string | null;
   /** @example "USER" */
-  role: "USER" | "MOD" | "ADMIN";
+  role: "USER" | "ADMIN";
   /**
    * @format date-time
    * @example "2024-01-01T00:00:00.000Z"
@@ -49,182 +49,56 @@ export interface DeleteAccountRequest {
   password: string;
 }
 
-export interface TagCount {
-  /** @example "groceries" */
-  name: string;
-  /**
-   * How many of the caller's memos carry the tag.
-   * @format double
-   * @example 3
-   */
-  memoCount: number;
-}
-
-export interface Memo {
+/** One of your items. Only its author can see or change it. */
+export interface Item {
   /** @example "123e4567-e89b-12d3-a456-426614174000" */
   uuid: string;
-  /** @example "My first memo" */
+  /** @example "My first item" */
   title: string;
-  /** @example "This is the content of my first memo." */
+  /** @example "This is the content of my first item." */
   content: string;
-  /** @example "5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b" */
-  authorUuid: string;
-  /** @example "alice" */
-  authorUsername: string;
-  /**
-   * The author's display name, or null if they have not set one.
-   * @example "Alice"
-   */
-  authorDisplayName: string | null;
   /**
    * @format date-time
    * @example "2024-01-01T00:00:00.000Z"
    */
   createdAt: string;
   /**
-   * When the memo was last edited; its creation time if it never was.
+   * When the item was last changed; its creation time if it never was.
    * @format date-time
    * @example "2024-01-02T00:00:00.000Z"
    */
   updatedAt: string;
-  /**
-   * Starts at 1 and goes up with every edit. Send it back as `expectedVersion` when saving
-   * an edit, so the save is refused if someone else changed the memo meanwhile.
-   * @format double
-   * @example 2
-   */
-  version: number;
-  /**
-   * The memo's tags, lowercased and sorted.
-   * @example ["groceries","home"]
-   */
-  tags: string[];
 }
 
-export interface MemoOnUser {
-  /** @example "123e4567-e89b-12d3-a456-426614174000" */
-  memoUuid: string;
-  /** @example "9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e" */
-  userUuid: string;
-  /** @example "5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b" */
-  assignedByUuid: string;
-  /**
-   * @format date-time
-   * @example "2024-01-01T00:00:00.000Z"
-   */
-  assignedAt: string;
-  /** @example "USER" */
-  role: "USER" | "MOD" | "ADMIN";
-  memo?: Memo;
-}
-
-/**
- * A tag name. It is stored lowercased, so "Home" and "home" are the same tag.
- * @pattern ^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$
- */
-export type TagName = string;
-
-export interface MemoCreateRequest {
+export interface ItemCreateRequest {
   /**
    * @minLength 3
    * @maxLength 128
-   * @example "My first memo"
+   * @example "My first item"
    */
   title: string;
   /**
    * @minLength 3
    * @maxLength 10000
-   * @example "This is the content of my first memo."
+   * @example "This is the content of my first item."
    */
   content: string;
-  /**
-   * Tags to put on the memo. Duplicates (ignoring case) are merged.
-   * @maxItems 10
-   * @example ["groceries","home"]
-   */
-  tags?: TagName[];
 }
 
-/** A user a memo is assigned to, with their role on it and who assigned them. */
-export interface MemoAssignment {
-  /** @example "9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e" */
-  userUuid: string;
-  /** @example "bob" */
-  username: string;
-  /**
-   * The assignee's display name, or null if they have not set one.
-   * @example "Bob"
-   */
-  displayName: string | null;
-  /**
-   * The assignee's role on the memo, not their global role.
-   * @example "USER"
-   */
-  role: "USER" | "MOD" | "ADMIN";
-  /**
-   * @format date-time
-   * @example "2024-01-01T00:00:00.000Z"
-   */
-  assignedAt: string;
-  /** @example "5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b" */
-  assignedByUuid: string;
-  /** @example "alice" */
-  assignedByUsername: string;
-  /**
-   * The display name of whoever assigned the user, or null if they have not set one.
-   * @example "Alice"
-   */
-  assignedByDisplayName: string | null;
-}
-
-/** Changes to a memo. Fields left out stay as they are. */
-export interface MemoUpdateRequest {
+/** Changes to an item. Fields left out stay as they are. */
+export interface ItemUpdateRequest {
   /**
    * @minLength 3
    * @maxLength 128
-   * @example "My edited memo"
+   * @example "My edited item"
    */
   title?: string;
   /**
    * @minLength 3
    * @maxLength 10000
-   * @example "This is the edited content of my memo."
+   * @example "This is the edited content of my item."
    */
   content?: string;
-  /**
-   * The memo's new tags, replacing all current ones. An empty list removes them all.
-   * Duplicates (ignoring case) are merged.
-   * @maxItems 10
-   * @example ["groceries","home"]
-   */
-  tags?: TagName[];
-  /**
-   * The memo's `version` the changes were made to. If the memo has another version by now,
-   * someone else changed it, and nothing is saved (409). Leave it out to save regardless.
-   * @format int32
-   * @min 1
-   * @example 2
-   */
-  expectedVersion?: number;
-}
-
-export interface MemoOnUserCreateRequest {
-  /**
-   * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
-   * @example "123e4567-e89b-12d3-a456-426614174000"
-   */
-  memoUuid: string;
-  /**
-   * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
-   * @example "9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e"
-   */
-  userUuid: string;
-  /**
-   * The assignee's role on the memo. Defaults to USER. Only the memo's ADMINs can
-   * assign MOD or ADMIN.
-   * @example "USER"
-   */
-  role?: "USER" | "MOD" | "ADMIN";
 }
 
 export interface RegisterRequest {
@@ -553,7 +427,7 @@ export class Api<
 > extends HttpClient<SecurityDataType> {
   users = {
     /**
-     * @description Lists other users, ordered by username, for example to pick whom to assign a memo to. Only uuid, username and display name are returned. You are never in the list.
+     * @description Lists other users, ordered by username, for example to pick one to share something with. Only uuid, username and display name are returned. You are never in the list.
      *
      * @tags Users
      * @name SearchUsers
@@ -611,7 +485,7 @@ export class Api<
       }),
 
     /**
-     * @description Deletes your account, after checking your password. With it go the memos you wrote (for everyone they are assigned to), the assignments you made to other users' memos, your own assignments to them, and all your sessions. Tags stay. This can't be undone. Access tokens already issued stay valid until they expire, but no longer find the account.
+     * @description Deletes your account, after checking your password. With it go your items and all your sessions. This can't be undone. Access tokens already issued stay valid until they expire, but no longer find the account.
      *
      * @tags Users
      * @name DeleteAccount
@@ -628,49 +502,19 @@ export class Api<
         ...params,
       }),
   };
-  tags = {
+  items = {
     /**
-     * @description Lists the tags on memos assigned to you, sorted by name, with how many of them carry each.
+     * @description Lists your items, newest first.
      *
-     * @tags Tags
-     * @name ListMyTags
-     * @request GET:/tags
+     * @tags Items
+     * @name ListItems
+     * @request GET:/items
      * @secure
      */
-    listMyTags: (params: RequestParams = {}) =>
-      this.request<TagCount[], any>({
-        path: `/tags`,
+    listItems: (params: RequestParams = {}) =>
+      this.request<Item[], any>({
+        path: `/items`,
         method: "GET",
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-  };
-  memos = {
-    /**
-     * @description Lists the memos assigned to you, optionally filtered by tags.
-     *
-     * @tags Memos
-     * @name ListMyMemos
-     * @request GET:/memos
-     * @secure
-     */
-    listMyMemos: (
-      query?: {
-        /**
-         * Only memos with these tags. Repeat the parameter for several: `?tags=a&tags=b`.
-         * @maxItems 10
-         */
-        tags?: TagName[];
-        /** `all` (the default): memos carrying every given tag. `any`: memos carrying at least one. */
-        match?: "all" | "any";
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<MemoOnUser[], any>({
-        path: `/memos`,
-        method: "GET",
-        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -679,14 +523,14 @@ export class Api<
     /**
      * No description
      *
-     * @tags Memos
-     * @name CreateMemo
-     * @request POST:/memos/create
+     * @tags Items
+     * @name CreateItem
+     * @request POST:/items
      * @secure
      */
-    createMemo: (data: MemoCreateRequest, params: RequestParams = {}) =>
-      this.request<Memo, any>({
-        path: `/memos/create`,
+    createItem: (data: ItemCreateRequest, params: RequestParams = {}) =>
+      this.request<Item, any>({
+        path: `/items`,
         method: "POST",
         body: data,
         secure: true,
@@ -696,16 +540,16 @@ export class Api<
       }),
 
     /**
-     * @description Returns your assignment to a memo, with the memo.
+     * No description
      *
-     * @tags Memos
-     * @name GetMemo
-     * @request GET:/memos/{memoUuid}
+     * @tags Items
+     * @name GetItem
+     * @request GET:/items/{itemUuid}
      * @secure
      */
-    getMemo: (memoUuid: string, params: RequestParams = {}) =>
-      this.request<MemoOnUser, void>({
-        path: `/memos/${memoUuid}`,
+    getItem: (itemUuid: string, params: RequestParams = {}) =>
+      this.request<Item, void>({
+        path: `/items/${itemUuid}`,
         method: "GET",
         secure: true,
         format: "json",
@@ -713,20 +557,20 @@ export class Api<
       }),
 
     /**
-     * @description Changes a memo's title, content and tags, and raises its version. Fields left out stay as they are. Only the memo's author, ADMINs and MODs can do this. With `expectedVersion`, the changes are only saved while the memo still has that version.
+     * @description Changes your item's title and content. Fields left out stay as they are.
      *
-     * @tags Memos
-     * @name UpdateMemo
-     * @request PATCH:/memos/{memoUuid}
+     * @tags Items
+     * @name UpdateItem
+     * @request PATCH:/items/{itemUuid}
      * @secure
      */
-    updateMemo: (
-      memoUuid: string,
-      data: MemoUpdateRequest,
+    updateItem: (
+      itemUuid: string,
+      data: ItemUpdateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<Memo, void>({
-        path: `/memos/${memoUuid}`,
+      this.request<Item, void>({
+        path: `/items/${itemUuid}`,
         method: "PATCH",
         body: data,
         secure: true,
@@ -736,77 +580,18 @@ export class Api<
       }),
 
     /**
-     * @description Deletes a memo for everyone it is assigned to, with its assignments and tag links. Only the memo's author and ADMINs can do this.
-     *
-     * @tags Memos
-     * @name DeleteMemo
-     * @request DELETE:/memos/{memoUuid}
-     * @secure
-     */
-    deleteMemo: (memoUuid: string, params: RequestParams = {}) =>
-      this.request<void, void>({
-        path: `/memos/${memoUuid}`,
-        method: "DELETE",
-        secure: true,
-        ...params,
-      }),
-
-    /**
-     * @description Lists everyone a memo is assigned to, with their role on it and who assigned them, oldest assignment first. Anyone with access to the memo can do this.
-     *
-     * @tags Memos
-     * @name ListMemoAssignments
-     * @request GET:/memos/{memoUuid}/assignments
-     * @secure
-     */
-    listMemoAssignments: (memoUuid: string, params: RequestParams = {}) =>
-      this.request<MemoAssignment[], void>({
-        path: `/memos/${memoUuid}/assignments`,
-        method: "GET",
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description Removes a user's assignment to a memo, so it no longer shows up in their list. Anyone can remove their own (leave the memo), and the ones they made if their role is at least as high as the assignee's. ADMINs can remove any, MODs those with the USER role. The author's assignment can't be removed, not even by the author.
-     *
-     * @tags Memos
-     * @name RemoveMemoAssignment
-     * @request DELETE:/memos/{memoUuid}/assignments/{userUuid}
-     * @secure
-     */
-    removeMemoAssignment: (
-      memoUuid: string,
-      userUuid: string,
-      params: RequestParams = {},
-    ) =>
-      this.request<void, void>({
-        path: `/memos/${memoUuid}/assignments/${userUuid}`,
-        method: "DELETE",
-        secure: true,
-        ...params,
-      }),
-
-    /**
      * No description
      *
-     * @tags Memos
-     * @name AssignMemoToUser
-     * @request POST:/memos/assign
+     * @tags Items
+     * @name DeleteItem
+     * @request DELETE:/items/{itemUuid}
      * @secure
      */
-    assignMemoToUser: (
-      data: MemoOnUserCreateRequest,
-      params: RequestParams = {},
-    ) =>
-      this.request<MemoOnUser, void>({
-        path: `/memos/assign`,
-        method: "POST",
-        body: data,
+    deleteItem: (itemUuid: string, params: RequestParams = {}) =>
+      this.request<void, void>({
+        path: `/items/${itemUuid}`,
+        method: "DELETE",
         secure: true,
-        type: ContentType.Json,
-        format: "json",
         ...params,
       }),
   };

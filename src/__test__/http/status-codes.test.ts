@@ -42,8 +42,8 @@ describe('POST /auth/revoke-expired-tokens', () => {
       .post('/auth/revoke-expired-tokens')
       .set('Authorization', `Bearer ${accessTokenFor(userId)}`);
 
-  it.each(['USER', 'MOD'])('returns 403 for a %s', async (role) => {
-    prisma.user.findUnique.mockResolvedValue({ role });
+  it('returns 403 for a USER', async () => {
+    prisma.user.findUnique.mockResolvedValue({ role: 'USER' });
 
     const res = await revoke(1);
 

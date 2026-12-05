@@ -1,7 +1,6 @@
 import { prisma } from '../config/db';
 import { Prisma } from '../generated/prisma/client';
 import { UserCreateInput, UserGetPayload, UserSelect } from '../generated/prisma/models';
-import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
 
 /**
  * Allowlist of user fields that may be returned to API clients.
@@ -20,7 +19,7 @@ export type PublicUser = UserGetPayload<{ select: typeof publicUserSelect }>;
 
 /**
  * Allowlist of user fields that any signed-in user may see of others, for example
- * to pick an assignee. Leaves out the email address and the role.
+ * to pick one to share something with. Leaves out the email address and the role.
  */
 export const userSummarySelect = {
   uuid: true,
@@ -89,18 +88,6 @@ export class UserRepository {
   }
 
   /**
-   * Resolves a public uuid to the internal id used for relations. The uuid may be in
-   * either case; the users table compares bytes and stores uuids lowercased.
-   */
-  async findIdByUuid(uuid: string): Promise<number | null> {
-    const user = await prisma.user.findUnique({
-      where: { uuid: uuid.toLowerCase() },
-      select: { id: true },
-    });
-    return user?.id ?? null;
-  }
-
-  /**
    * For credential checks only (login). The result contains the password hash
    * and must never be returned to a client.
    */
@@ -123,30 +110,12 @@ export class UserRepository {
   }
 
   /**
-   * Deletes a user in one transaction, with:
-   * - the memos they wrote; the foreign keys cascade to all assignments and tag links on them,
-   * - the assignments they made to other users' memos, and their own assignments to them,
-   * - their refresh tokens, through the foreign key's cascade.
-   * Tags stay, as other memos may use them. Returns false if the user was already gone.
-   *
-   * When an author and a user assigned to one of their memos are deleted at the same time,
-   * both transactions lock the same assignments, and the database can roll one of them back
-   * as a deadlock (Prisma's P2034). That one is then run again.
-   *
-   * The assignments are deleted by userId and by assignedById separately, so each delete
-   * uses its index and locks only this user's rows. One delete with an OR of both scans
-   * the whole table, locking every assignment, and deletions of unrelated users deadlock.
+   * Deletes a user. The foreign keys cascade to their items and refresh tokens, in the same
+   * statement. Returns false if the user was already gone: deleteMany doesn't throw when a
+   * concurrent request deleted them first, as delete would.
    */
   async deleteUserWithContent(id: number): Promise<boolean> {
-    const [, , , { count }] = await retryOnWriteConflict(() =>
-      prisma.$transaction([
-        prisma.memo.deleteMany({ where: { authorId: id } }),
-        prisma.memoOnUser.deleteMany({ where: { userId: id } }),
-        prisma.memoOnUser.deleteMany({ where: { assignedById: id } }),
-        // deleteMany doesn't throw when a concurrent request already deleted the user.
-        prisma.user.deleteMany({ where: { id } }),
-      ]),
-    );
+    const { count } = await prisma.user.deleteMany({ where: { id } });
     return count === 1;
   }
 }
