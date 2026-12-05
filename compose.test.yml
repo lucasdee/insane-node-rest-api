@@ -1,0 +1,22 @@
+# A throwaway database for the tests of the `db` Vitest project (files named *.db.test.ts).
+# src/__test__/db/global-setup.ts starts it and applies the migrations before those tests run,
+# and leaves it running for the next run. `npm run test:db:down` removes it.
+# The data lives in memory (tmpfs), so every start is an empty database.
+name: insane-node-rest-api-test
+
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: test
+      MARIADB_DATABASE: memotag_test
+    ports:
+      # Only on this machine: the root password is no secret. 3307 is the PWA's E2E database.
+      - '127.0.0.1:${TEST_DB_PORT:-3308}:3306'
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 2s
+      timeout: 5s
+      retries: 30
