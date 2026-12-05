@@ -12,14 +12,13 @@ datasource db {
 
 enum Role {
   USER
-  MOD
   ADMIN
 }
 
 // The table compares bytes (utf8mb4_bin, set in the migration 20261202120000_users_table_binary,
 // as Prisma can't declare a collation), so usernames are case-sensitive. A changed column takes
 // the table's collation, so migrations generated for this model need no edits. The service
-// stores emails lowercased and the repositories lowercase uuids to ignore their case.
+// stores emails lowercased, and a lookup by uuid must lowercase it to ignore its case.
 model User {
   @@map ("users")
   id            Int       @id @default(autoincrement()) @db.UnsignedInt
@@ -31,9 +30,7 @@ model User {
   role          Role      @default(USER)
   createdAt     DateTime  @default(now())
   refreshTokens RefreshToken[]
-  memos         MemoOnUser[]
-  memosAuthored Memo[]
-  memosAssigned MemoOnUser[] @relation("assignedBy")
+  items         Item[]
 }
 
 model RefreshToken {
@@ -53,51 +50,19 @@ model RefreshToken {
   @@index([familyId])
 }
 
-model Memo {
-  @@map ("memos")
-  id        Int       @id @default(autoincrement()) @db.UnsignedInt
-  uuid      String    @unique @default(uuid()) @db.Char(36)
-  title     String    @db.VarChar(128)
-  content   String    @db.Text
-  author    User      @relation(fields: [authorId], references: [id])
-  authorId  Int       @db.UnsignedInt
-  createdAt DateTime  @default(now())
-  // Raised by every edit; PATCH /memos/{memoUuid} compares it to reject edits of a changed memo.
-  version   Int       @default(1) @db.UnsignedInt
-  updatedAt DateTime  @updatedAt
-  users     MemoOnUser[]
-  tags      MemoOnTag[]
-}
+// An example of data that belongs to one user: only its author can see or change it.
+model Item {
+  @@map ("items")
+  id        Int      @id @default(autoincrement()) @db.UnsignedInt
+  uuid      String   @unique @default(uuid()) @db.Char(36)
+  title     String   @db.VarChar(128)
+  content   String   @db.Text
+  // Deleting a user deletes their items.
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  authorId  Int      @db.UnsignedInt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-model MemoOnUser {
-  @@map ("memos_on_users")
-  // Deleting a memo removes its assignments.
-  memo          Memo     @relation(fields: [memoId], references: [id], onDelete: Cascade)
-  memoId        Int      @db.UnsignedInt
-  user          User     @relation(fields: [userId], references: [id])
-  userId        Int      @db.UnsignedInt
-  assignedAt    DateTime @default(now())
-  assignedBy    User     @relation("assignedBy", fields: [assignedById], references: [id])
-  assignedById  Int     @db.UnsignedInt
-  role          Role     @default(USER)
-  @@id([memoId, userId])
-}
-
-model Tag {
-  @@map ("tags")
-  id    Int         @id @default(autoincrement()) @db.UnsignedInt
-  // Stored lowercased by the service, so a tag is unique regardless of case.
-  name  String      @unique @db.VarChar(32)
-  memos MemoOnTag[]
-}
-
-model MemoOnTag {
-  @@map ("memos_on_tags")
-  memo   Memo @relation(fields: [memoId], references: [id], onDelete: Cascade)
-  memoId Int  @db.UnsignedInt
-  tag    Tag  @relation(fields: [tagId], references: [id])
-  tagId  Int  @db.UnsignedInt
-  @@id([memoId, tagId])
-  // Finds a tag's memos when filtering by tag; the primary key covers memo -> tags.
-  @@index([tagId])
+  // Lists a user's items, and finds the rows that deleting a user cascades to.
+  @@index([authorId])
 }

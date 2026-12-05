@@ -1,17 +1,11 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import type { User } from '../../generated/prisma/client';
-import { memoRepository } from '../../repositories/memo.repository';
 import { userRepository } from '../../repositories/user.repository';
-import { prisma, seedRefreshToken, seedUser } from '../helpers/test-db';
+import { prisma, seedItem, seedRefreshToken, seedUser } from '../helpers/test-db';
 
 const PUBLIC_USER_KEYS = ['createdAt', 'displayName', 'email', 'role', 'username', 'uuid'];
 
 let alice: User;
-
-afterEach(() => {
-  // Also when a test fails before it restores its spy.
-  vi.restoreAllMocks();
-});
 
 beforeEach(async () => {
   alice = await seedUser({
@@ -112,12 +106,6 @@ describe('UserRepository', () => {
     expect(await userRepository.existsByUsername(username)).toBe(expected);
   });
 
-  it('findIdByUuid resolves a uuid in either case to the internal id, or null', async () => {
-    expect(await userRepository.findIdByUuid(alice.uuid)).toBe(alice.id);
-    expect(await userRepository.findIdByUuid(alice.uuid.toUpperCase())).toBe(alice.id);
-    expect(await userRepository.findIdByUuid('00000000-0000-4000-8000-000000000000')).toBeNull();
-  });
-
   it('findCredentialsByUsername returns only the id and password hash, or null', async () => {
     expect(await userRepository.findCredentialsByUsername('alice')).toEqual({
       id: alice.id,
@@ -190,12 +178,11 @@ describe('UserRepository', () => {
   });
 
   describe('deleteUserWithContent', () => {
-    it('deletes the user with their memos, assignments and tokens, leaving tags', async () => {
+    it('deletes the user with their items and tokens, and nobody else’s', async () => {
       const bob = await seedUser({ username: 'bob' });
-      const own = await memoRepository.createMemo('Alice memo', 'Content', alice.id, ['home']);
-      const bobs = await memoRepository.createMemo('Bob memo', 'Content', bob.id, ['work']);
-      const bobsId = (await prisma.memo.findUnique({ where: { uuid: bobs.uuid } }))!.id;
-      await memoRepository.assignMemoToUser(bobsId, alice.id, bob.id, 'ADMIN');
+      await seedItem(alice);
+      await seedItem(alice);
+      const bobs = await seedItem(bob);
       await seedRefreshToken(alice);
       await seedRefreshToken(bob);
 
@@ -204,12 +191,10 @@ describe('UserRepository', () => {
       expect(await prisma.user.findMany({ select: { username: true } })).toEqual([
         { username: 'bob' },
       ]);
-      expect(await prisma.memo.findUnique({ where: { uuid: own.uuid } })).toBeNull();
-      expect(await prisma.memoOnUser.findMany({ where: { userId: alice.id } })).toEqual([]);
+      expect(await prisma.item.findMany({ select: { uuid: true } })).toEqual([{ uuid: bobs.uuid }]);
       expect(await prisma.refreshToken.findMany({ select: { userId: true } })).toEqual([
         { userId: bob.id },
       ]);
-      expect((await prisma.tag.findMany()).map((t) => t.name).sort()).toEqual(['home', 'work']);
     });
 
     it('returns false when the user is already gone', async () => {
@@ -217,24 +202,14 @@ describe('UserRepository', () => {
       expect(await userRepository.deleteUserWithContent(alice.id)).toBe(false);
     });
 
-    it('completes when users who share memos are deleted at the same time', async () => {
-      // Each pair has written a memo and assigned it to the other. Deleting both users of a
-      // pair at once makes the two transactions lock the same assignments in opposite order,
-      // and MariaDB often rolls one back as a deadlock (P2034), which deleteUserWithContent
-      // runs again. Often, not always: on a CI runner none of the pairs deadlocked once.
-      // retryOnWriteConflict.db.test.ts forces a real deadlock to test the retry itself.
-      const users: User[] = [];
-      for (let i = 0; i < 5; i++) {
-        const [author, assignee] = [await seedUser(), await seedUser()];
-        for (const [from, to] of [
-          [author, assignee],
-          [assignee, author],
-        ]) {
-          const memo = await memoRepository.createMemo('Memo', 'Content', from.id);
-          const memoId = (await prisma.memo.findUnique({ where: { uuid: memo.uuid } }))!.id;
-          await memoRepository.assignMemoToUser(memoId, to.id, from.id, 'USER');
-        }
-        users.push(author, assignee);
+    it('deletes many users with items at the same time', async () => {
+      // Each delete cascades through the items' authorId index, so it locks only its own
+      // user's rows. Nothing retries these deletes, so a deadlock would fail this test.
+      const users = [alice];
+      for (let i = 0; i < 19; i++) users.push(await seedUser());
+      for (const user of users) {
+        await seedItem(user);
+        await seedItem(user);
       }
 
       const deleted = await Promise.all(
@@ -242,27 +217,8 @@ describe('UserRepository', () => {
       );
 
       expect(deleted).toEqual(users.map(() => true));
-      expect(await prisma.memo.count()).toBe(0);
-      expect(await prisma.memoOnUser.count()).toBe(0);
-    });
-
-    it('deletes unrelated users at the same time without deadlocks', async () => {
-      // Each user has a memo, so each deletion removes assignments. When one delete
-      // covered both assignment columns with an OR, it scanned and locked the whole table:
-      // about one deletion in five deadlocked, and some failed even after the retries.
-      const users = [alice];
-      for (let i = 0; i < 19; i++) users.push(await seedUser());
-      for (const user of users) await memoRepository.createMemo('Memo', 'Content', user.id);
-      const transactions = vi.spyOn(prisma, '$transaction');
-
-      const deleted = await Promise.all(
-        users.map((user) => userRepository.deleteUserWithContent(user.id)),
-      );
-      const runs = transactions.mock.calls.length;
-      expect(deleted).toEqual(users.map(() => true));
-      // One transaction each: none was rolled back and run again.
-      expect(runs).toBe(users.length);
-      expect(await prisma.memoOnUser.count()).toBe(0);
+      expect(await prisma.user.count()).toBe(0);
+      expect(await prisma.item.count()).toBe(0);
     });
   });
 });

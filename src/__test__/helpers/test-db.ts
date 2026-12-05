@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/db';
-import type { Prisma, RefreshToken, User } from '../../generated/prisma/client';
+import type { Item, Prisma, RefreshToken, User } from '../../generated/prisma/client';
 
 /**
  * Helpers for the tests of the `db` project, which run against the MariaDB of
@@ -8,16 +8,11 @@ import type { Prisma, RefreshToken, User } from '../../generated/prisma/client';
  * empties the database before every test.
  */
 
-export type Role = 'USER' | 'MOD' | 'ADMIN';
-
 /** Deletes every row, children first, so no foreign key is violated. */
 export const resetDb = () =>
   prisma.$transaction([
-    prisma.memoOnTag.deleteMany(),
-    prisma.memoOnUser.deleteMany(),
+    prisma.item.deleteMany(),
     prisma.refreshToken.deleteMany(),
-    prisma.memo.deleteMany(),
-    prisma.tag.deleteMany(),
     prisma.user.deleteMany(),
   ]);
 
@@ -55,39 +50,25 @@ export const seedRefreshToken = (
     },
   });
 
-/** The internal id of the memo with this uuid, or undefined if there is none. */
-export const memoIdOf = async (memoUuid: string) =>
-  (await prisma.memo.findUnique({ where: { uuid: memoUuid }, select: { id: true } }))?.id;
-
-/** The where clause for the user's assignment to the memo. */
-const assignmentOf = async (user: Pick<User, 'id'>, memoUuid: string) => ({
-  memoId_userId: { memoId: (await memoIdOf(memoUuid))!, userId: user.id },
-});
-
-/** Changes the user's assignment to the memo directly, e.g. to demote a memo's author. */
-export const updateAssignment = async (
-  user: Pick<User, 'id'>,
-  memoUuid: string,
-  data: { role?: Role; assignedAt?: Date },
-) => {
-  await prisma.memoOnUser.update({ where: await assignmentOf(user, memoUuid), data });
-};
-
-/** Removes the user's assignment to the memo directly, bypassing the API's checks. */
-export const deleteAssignment = async (user: Pick<User, 'id'>, memoUuid: string) => {
-  await prisma.memoOnUser.delete({ where: await assignmentOf(user, memoUuid) });
+/**
+ * Inserts an item of the user directly, e.g. with `createdAt` and `updatedAt` in the past
+ * to see them change.
+ */
+export const seedItem = (
+  author: Pick<User, 'id'>,
+  overrides: Partial<Omit<Prisma.ItemUncheckedCreateInput, 'authorId'>> = {},
+): Promise<Item> => {
+  const n = ++seeded;
+  return prisma.item.create({
+    data: { authorId: author.id, title: `Item ${n}`, content: `Content ${n}`, ...overrides },
+  });
 };
 
 /** Every row of every table, in a stable order, to check that a request changed nothing. */
 export const snapshotDb = async () => ({
   users: await prisma.user.findMany({ orderBy: { id: 'asc' }, omit: { password: false } }),
   refreshTokens: await prisma.refreshToken.findMany({ orderBy: { id: 'asc' } }),
-  memos: await prisma.memo.findMany({ orderBy: { id: 'asc' } }),
-  memosOnUsers: await prisma.memoOnUser.findMany({
-    orderBy: [{ memoId: 'asc' }, { userId: 'asc' }],
-  }),
-  tags: await prisma.tag.findMany({ orderBy: { id: 'asc' } }),
-  memosOnTags: await prisma.memoOnTag.findMany({ orderBy: [{ memoId: 'asc' }, { tagId: 'asc' }] }),
+  items: await prisma.item.findMany({ orderBy: { id: 'asc' } }),
 });
 
 export { prisma };

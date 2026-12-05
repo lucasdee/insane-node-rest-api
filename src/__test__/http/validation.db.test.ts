@@ -9,9 +9,6 @@ import { seedUser } from '../helpers/test-db';
 
 const validRegister = { username: 'alice', password: 'secret123', email: 'alice@example.com' };
 
-/** `count` distinct valid tag names. */
-const tagList = (count: number) => Array.from({ length: count }, (_, i) => `tag${i}`);
-
 /** A syntactically valid email address of exactly `length` characters. */
 const emailOfLength = (length: number) =>
   `${'a'.repeat(64)}@${'b'.repeat(length - 64 - 1 - '.com'.length)}.com`;
@@ -47,28 +44,16 @@ describe('values at their maximum lengths', () => {
     expect(loggedIn.status).toBe(200);
   });
 
-  it('accepts a memo with title and content at their limits', async () => {
+  it('accepts an item with title and content at their limits', async () => {
     const author = await seedUser();
 
     const res = await request(app)
-      .post('/memos/create')
+      .post('/items')
       .set('Authorization', bearer(author.id))
       .send({ title: 't'.repeat(128), content: 'c'.repeat(10_000) });
 
     expect(res.status).toBe(201);
+    expect(res.body.title).toHaveLength(128);
     expect(res.body.content).toHaveLength(10_000);
-  });
-
-  it('accepts a memo with 10 tags of 32 characters', async () => {
-    const author = await seedUser();
-    const tags = tagList(10).map((t) => t.padEnd(32, 'x'));
-
-    const res = await request(app)
-      .post('/memos/create')
-      .set('Authorization', bearer(author.id))
-      .send({ title: 'Title', content: 'Content', tags });
-
-    expect(res.status).toBe(201);
-    expect(res.body.tags).toEqual([...tags].sort());
   });
 });

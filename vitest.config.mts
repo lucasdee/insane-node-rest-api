@@ -31,9 +31,9 @@ const testDbEnv = {
   DATABASE_PORT: process.env.TEST_DB_PORT ?? '3308',
   DATABASE_USER: 'root',
   DATABASE_PASSWORD: 'test',
-  DATABASE_NAME: 'memotag_test',
+  DATABASE_NAME: 'app_test',
   // Required by the config, but only `prisma migrate dev` uses it.
-  SHADOW_DATABASE_NAME: 'memotag_test_shadow',
+  SHADOW_DATABASE_NAME: 'app_test_shadow',
 };
 
 const DB_TESTS = 'src/__test__/**/*.db.test.ts';

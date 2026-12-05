@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
-import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 import app from '../../app';
 import { Prisma } from '../../generated/prisma/client';
@@ -8,8 +7,7 @@ import { Prisma } from '../../generated/prisma/client';
 const { prisma } = vi.hoisted(() => ({
   prisma: {
     user: { findUnique: vi.fn(), create: vi.fn() },
-    memo: { findUnique: vi.fn() },
-    memoOnUser: { create: vi.fn() },
+    item: { create: vi.fn() },
   },
 }));
 
@@ -55,34 +53,17 @@ describe('Prisma errors are not leaked to clients', () => {
     expectNoInternals(res.body);
   });
 
-  describe('POST /memos/assign', () => {
-    const assign = () =>
+  describe('POST /items', () => {
+    const create = () =>
       request(app)
-        .post('/memos/assign')
+        .post('/items')
         .set('Authorization', `Bearer ${accessTokenFor(1)}`)
-        .send({ memoUuid: randomUUID(), userUuid: randomUUID() });
+        .send({ title: 'Title', content: 'Content' });
 
-    beforeEach(() => {
-      prisma.memo.findUnique.mockResolvedValue({ id: 1, users: [{ role: 'ADMIN' }] });
-      prisma.user.findUnique.mockResolvedValue({ id: 2 });
-    });
+    it('returns 400 when the account is deleted before the item is stored', async () => {
+      prisma.item.create.mockRejectedValue(prismaError('P2003', 'items_authorId_fkey'));
 
-    it('returns 409 when the memo is already assigned to the user', async () => {
-      prisma.memoOnUser.create.mockRejectedValue(prismaError('P2002', 'PRIMARY'));
-
-      const res = await assign();
-
-      expect(res.status).toBe(409);
-      expect(res.body).toEqual({ message: 'The user is already assigned to the memo' });
-      expectNoInternals(res.body);
-    });
-
-    it('returns 400 when the target user is deleted before the assignment is stored', async () => {
-      prisma.memoOnUser.create.mockRejectedValue(
-        prismaError('P2003', 'memos_on_users_userId_fkey'),
-      );
-
-      const res = await assign();
+      const res = await create();
 
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ message: 'A referenced resource does not exist' });
@@ -90,9 +71,9 @@ describe('Prisma errors are not leaked to clients', () => {
     });
 
     it('returns 500 with a generic message for unexpected database errors', async () => {
-      prisma.memoOnUser.create.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:3306'));
+      prisma.item.create.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:3306'));
 
-      const res = await assign();
+      const res = await create();
 
       expect(res.status).toBe(500);
       expect(res.body).toEqual({ message: 'Internal server error' });

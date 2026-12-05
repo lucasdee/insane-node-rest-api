@@ -7,9 +7,7 @@ import { ExpressTemplateService } from '@tsoa/runtime/express';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { UserController } from './../controllers/user.controller';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-import { TagsController } from './../controllers/tag.controller';
-// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-import { MemosController } from './../controllers/memo.controller';
+import { ItemsController } from './../controllers/item.controller';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { AuthController } from './../controllers/auth.controller';
 import { expressAuthentication } from './../middlewares/tsoaAuth';
@@ -39,7 +37,7 @@ const models: TsoaRoute.Models = {
             "username": {"dataType":"string","required":true},
             "email": {"dataType":"string","required":true},
             "displayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
-            "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}],"required":true},
+            "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["ADMIN"]}],"required":true},
             "createdAt": {"dataType":"datetime","required":true},
         },
         "additionalProperties": false,
@@ -53,92 +51,32 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "TagCount": {
-        "dataType": "refObject",
-        "properties": {
-            "name": {"dataType":"string","required":true},
-            "memoCount": {"dataType":"double","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "Memo": {
+    "Item": {
         "dataType": "refObject",
         "properties": {
             "uuid": {"dataType":"string","required":true},
             "title": {"dataType":"string","required":true},
             "content": {"dataType":"string","required":true},
-            "authorUuid": {"dataType":"string","required":true},
-            "authorUsername": {"dataType":"string","required":true},
-            "authorDisplayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "createdAt": {"dataType":"datetime","required":true},
             "updatedAt": {"dataType":"datetime","required":true},
-            "version": {"dataType":"double","required":true},
-            "tags": {"dataType":"array","array":{"dataType":"string"},"required":true},
         },
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "MemoOnUser": {
-        "dataType": "refObject",
-        "properties": {
-            "memoUuid": {"dataType":"string","required":true},
-            "userUuid": {"dataType":"string","required":true},
-            "assignedByUuid": {"dataType":"string","required":true},
-            "assignedAt": {"dataType":"datetime","required":true},
-            "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}],"required":true},
-            "memo": {"ref":"Memo"},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "TagName": {
-        "dataType": "refAlias",
-        "type": {"dataType":"string","validators":{"pattern":{"value":"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$","errorMsg":"Tags may only contain letters, digits, \"-\" and \"_\", start with a letter or digit, and be at most 32 characters long"}}},
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "MemoCreateRequest": {
+    "ItemCreateRequest": {
         "dataType": "refObject",
         "properties": {
             "title": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid title"},"minLength":{"errorMsg":"Please provide a title that is at least 3 characters long","value":3},"maxLength":{"errorMsg":"Please provide a title that is at most 128 characters long","value":128}}},
             "content": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide valid content"},"minLength":{"errorMsg":"Please provide content that is at least 3 characters long","value":3},"maxLength":{"errorMsg":"Please provide content that is at most 10000 characters long","value":10000}}},
-            "tags": {"dataType":"array","array":{"dataType":"refAlias","ref":"TagName"},"validators":{"maxItems":{"errorMsg":"Please provide at most 10 tags","value":10}}},
         },
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "MemoAssignment": {
-        "dataType": "refObject",
-        "properties": {
-            "userUuid": {"dataType":"string","required":true},
-            "username": {"dataType":"string","required":true},
-            "displayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}],"required":true},
-            "assignedAt": {"dataType":"datetime","required":true},
-            "assignedByUuid": {"dataType":"string","required":true},
-            "assignedByUsername": {"dataType":"string","required":true},
-            "assignedByDisplayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "MemoUpdateRequest": {
+    "ItemUpdateRequest": {
         "dataType": "refObject",
         "properties": {
             "title": {"dataType":"string","validators":{"isString":{"errorMsg":"Please provide a valid title"},"minLength":{"errorMsg":"Please provide a title that is at least 3 characters long","value":3},"maxLength":{"errorMsg":"Please provide a title that is at most 128 characters long","value":128}}},
             "content": {"dataType":"string","validators":{"isString":{"errorMsg":"Please provide valid content"},"minLength":{"errorMsg":"Please provide content that is at least 3 characters long","value":3},"maxLength":{"errorMsg":"Please provide content that is at most 10000 characters long","value":10000}}},
-            "tags": {"dataType":"array","array":{"dataType":"refAlias","ref":"TagName"},"validators":{"maxItems":{"errorMsg":"Please provide at most 10 tags","value":10}}},
-            "expectedVersion": {"dataType":"integer","validators":{"isInt":{"errorMsg":"Please provide the memo's version as a whole number"},"minimum":{"errorMsg":"Please provide the memo's version as a whole number of at least 1","value":1}}},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "MemoOnUserCreateRequest": {
-        "dataType": "refObject",
-        "properties": {
-            "memoUuid": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid memo UUID"},"pattern":{"value":"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$","errorMsg":"Please provide a valid memo UUID"}}},
-            "userUuid": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid user UUID"},"pattern":{"value":"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$","errorMsg":"Please provide a valid user UUID"}}},
-            "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}]},
         },
         "additionalProperties": false,
     },
@@ -287,91 +225,58 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsTagsController_listMyTags: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsItemsController_listItems: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
-        app.get('/tags',
+        app.get('/items',
             authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(TagsController)),
-            ...(fetchMiddlewares<RequestHandler>(TagsController.prototype.listMyTags)),
+            ...(fetchMiddlewares<RequestHandler>(ItemsController)),
+            ...(fetchMiddlewares<RequestHandler>(ItemsController.prototype.listItems)),
 
-            async function TagsController_listMyTags(request: ExRequest, response: ExResponse, next: any) {
+            async function ItemsController_listItems(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsTagsController_listMyTags, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsItemsController_listItems, request, response, next });
 
-                const controller = new TagsController();
+                const controller = new ItemsController();
 
               await templateService.apiHandler({
-                methodName: 'listMyTags',
+                methodName: 'listItems',
                 controller,
                 response,
                 next,
                 validatedArgs,
-                successStatus: undefined,
+                successStatus: 200,
               });
             } catch (err) {
                 return next(err);
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsMemosController_listMyMemos: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsItemsController_createItem: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
-                tags: {"in":"query","name":"tags","dataType":"array","array":{"dataType":"refAlias","ref":"TagName"},"validators":{"maxItems":{"errorMsg":"Please provide at most 10 tags","value":10}}},
-                match: {"in":"query","name":"match","dataType":"union","subSchemas":[{"dataType":"enum","enums":["all"]},{"dataType":"enum","enums":["any"]}]},
+                body: {"in":"body","name":"body","required":true,"ref":"ItemCreateRequest"},
         };
-        app.get('/memos',
+        app.post('/items',
             authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(MemosController)),
-            ...(fetchMiddlewares<RequestHandler>(MemosController.prototype.listMyMemos)),
+            ...(fetchMiddlewares<RequestHandler>(ItemsController)),
+            ...(fetchMiddlewares<RequestHandler>(ItemsController.prototype.createItem)),
 
-            async function MemosController_listMyMemos(request: ExRequest, response: ExResponse, next: any) {
+            async function ItemsController_createItem(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsMemosController_listMyMemos, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsItemsController_createItem, request, response, next });
 
-                const controller = new MemosController();
-
-              await templateService.apiHandler({
-                methodName: 'listMyMemos',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsMemosController_createMemo: Record<string, TsoaRoute.ParameterSchema> = {
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-                body: {"in":"body","name":"body","required":true,"ref":"MemoCreateRequest"},
-        };
-        app.post('/memos/create',
-            authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(MemosController)),
-            ...(fetchMiddlewares<RequestHandler>(MemosController.prototype.createMemo)),
-
-            async function MemosController_createMemo(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsMemosController_createMemo, request, response, next });
-
-                const controller = new MemosController();
+                const controller = new ItemsController();
 
               await templateService.apiHandler({
-                methodName: 'createMemo',
+                methodName: 'createItem',
                 controller,
                 response,
                 next,
@@ -383,194 +288,97 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsMemosController_getMemo: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsItemsController_getItem: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
-                memoUuid: {"in":"path","name":"memoUuid","required":true,"dataType":"string"},
+                itemUuid: {"in":"path","name":"itemUuid","required":true,"dataType":"string"},
         };
-        app.get('/memos/:memoUuid',
+        app.get('/items/:itemUuid',
             authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(MemosController)),
-            ...(fetchMiddlewares<RequestHandler>(MemosController.prototype.getMemo)),
+            ...(fetchMiddlewares<RequestHandler>(ItemsController)),
+            ...(fetchMiddlewares<RequestHandler>(ItemsController.prototype.getItem)),
 
-            async function MemosController_getMemo(request: ExRequest, response: ExResponse, next: any) {
+            async function ItemsController_getItem(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsMemosController_getMemo, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsItemsController_getItem, request, response, next });
 
-                const controller = new MemosController();
+                const controller = new ItemsController();
 
               await templateService.apiHandler({
-                methodName: 'getMemo',
+                methodName: 'getItem',
                 controller,
                 response,
                 next,
                 validatedArgs,
-                successStatus: undefined,
+                successStatus: 200,
               });
             } catch (err) {
                 return next(err);
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsMemosController_listMemoAssignments: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsItemsController_updateItem: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
-                memoUuid: {"in":"path","name":"memoUuid","required":true,"dataType":"string"},
+                itemUuid: {"in":"path","name":"itemUuid","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"ItemUpdateRequest"},
         };
-        app.get('/memos/:memoUuid/assignments',
+        app.patch('/items/:itemUuid',
             authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(MemosController)),
-            ...(fetchMiddlewares<RequestHandler>(MemosController.prototype.listMemoAssignments)),
+            ...(fetchMiddlewares<RequestHandler>(ItemsController)),
+            ...(fetchMiddlewares<RequestHandler>(ItemsController.prototype.updateItem)),
 
-            async function MemosController_listMemoAssignments(request: ExRequest, response: ExResponse, next: any) {
+            async function ItemsController_updateItem(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsMemosController_listMemoAssignments, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsItemsController_updateItem, request, response, next });
 
-                const controller = new MemosController();
+                const controller = new ItemsController();
 
               await templateService.apiHandler({
-                methodName: 'listMemoAssignments',
+                methodName: 'updateItem',
                 controller,
                 response,
                 next,
                 validatedArgs,
-                successStatus: undefined,
+                successStatus: 200,
               });
             } catch (err) {
                 return next(err);
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsMemosController_removeMemoAssignment: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsItemsController_deleteItem: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
-                memoUuid: {"in":"path","name":"memoUuid","required":true,"dataType":"string"},
-                userUuid: {"in":"path","name":"userUuid","required":true,"dataType":"string"},
+                itemUuid: {"in":"path","name":"itemUuid","required":true,"dataType":"string"},
         };
-        app.delete('/memos/:memoUuid/assignments/:userUuid',
+        app.delete('/items/:itemUuid',
             authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(MemosController)),
-            ...(fetchMiddlewares<RequestHandler>(MemosController.prototype.removeMemoAssignment)),
+            ...(fetchMiddlewares<RequestHandler>(ItemsController)),
+            ...(fetchMiddlewares<RequestHandler>(ItemsController.prototype.deleteItem)),
 
-            async function MemosController_removeMemoAssignment(request: ExRequest, response: ExResponse, next: any) {
+            async function ItemsController_deleteItem(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsMemosController_removeMemoAssignment, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsItemsController_deleteItem, request, response, next });
 
-                const controller = new MemosController();
+                const controller = new ItemsController();
 
               await templateService.apiHandler({
-                methodName: 'removeMemoAssignment',
+                methodName: 'deleteItem',
                 controller,
                 response,
                 next,
                 validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsMemosController_updateMemo: Record<string, TsoaRoute.ParameterSchema> = {
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-                memoUuid: {"in":"path","name":"memoUuid","required":true,"dataType":"string"},
-                body: {"in":"body","name":"body","required":true,"ref":"MemoUpdateRequest"},
-        };
-        app.patch('/memos/:memoUuid',
-            authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(MemosController)),
-            ...(fetchMiddlewares<RequestHandler>(MemosController.prototype.updateMemo)),
-
-            async function MemosController_updateMemo(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsMemosController_updateMemo, request, response, next });
-
-                const controller = new MemosController();
-
-              await templateService.apiHandler({
-                methodName: 'updateMemo',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsMemosController_deleteMemo: Record<string, TsoaRoute.ParameterSchema> = {
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-                memoUuid: {"in":"path","name":"memoUuid","required":true,"dataType":"string"},
-        };
-        app.delete('/memos/:memoUuid',
-            authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(MemosController)),
-            ...(fetchMiddlewares<RequestHandler>(MemosController.prototype.deleteMemo)),
-
-            async function MemosController_deleteMemo(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsMemosController_deleteMemo, request, response, next });
-
-                const controller = new MemosController();
-
-              await templateService.apiHandler({
-                methodName: 'deleteMemo',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsMemosController_assignMemoToUser: Record<string, TsoaRoute.ParameterSchema> = {
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-                body: {"in":"body","name":"body","required":true,"ref":"MemoOnUserCreateRequest"},
-        };
-        app.post('/memos/assign',
-            authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(MemosController)),
-            ...(fetchMiddlewares<RequestHandler>(MemosController.prototype.assignMemoToUser)),
-
-            async function MemosController_assignMemoToUser(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsMemosController_assignMemoToUser, request, response, next });
-
-                const controller = new MemosController();
-
-              await templateService.apiHandler({
-                methodName: 'assignMemoToUser',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: 201,
+                successStatus: 204,
               });
             } catch (err) {
                 return next(err);
