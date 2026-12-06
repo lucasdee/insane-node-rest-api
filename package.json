@@ -2,7 +2,7 @@
   "name": "insane-node-rest-api",
   "version": "1.0.0",
   "private": true,
-  "description": "A compact, fully-typed REST API starter using Node.js, TypeScript, Express, Prisma (MySQL/MariaDB), and tsoa for OpenAPI generation.",
+  "description": "Template for a fully-typed REST API: Node.js, TypeScript, Express, Prisma (MySQL/MariaDB), tsoa (OpenAPI) and JWT auth with rotating refresh tokens. The backend of insane-react-pwa.",
   "keywords": [],
   "author": "lucasdee",
   "license": "MIT",
