@@ -420,7 +420,7 @@ export class HttpClient<SecurityDataType = unknown> {
  * @baseUrl /
  * @contact lucasdee
  *
- * A compact, fully-typed REST API starter using Node.js, TypeScript, Express, Prisma (MySQL/MariaDB), and tsoa for OpenAPI generation.
+ * Template for a fully-typed REST API: Node.js, TypeScript, Express, Prisma (MySQL/MariaDB), tsoa (OpenAPI) and JWT auth with rotating refresh tokens. The backend of insane-react-pwa.
  */
 export class Api<
   SecurityDataType extends unknown,
