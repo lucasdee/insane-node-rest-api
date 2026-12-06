@@ -44,29 +44,18 @@ export class ItemRepository {
   }
 
   /**
-   * For permission checks only: the internal id of the item with this uuid if `authorId`
-   * wrote it, or null.
-   */
-  async findOwnedId(itemUuid: string, authorId: number): Promise<number | null> {
-    const item = await prisma.item.findFirst({
-      where: { uuid: itemUuid, authorId },
-      select: { id: true },
-    });
-    return item?.id ?? null;
-  }
-
-  /**
-   * Changes the author's item (Prisma sets `updatedAt`) and returns it, or null if it is
-   * gone, e.g. after a concurrent delete. updateMany doesn't throw for a missing row, as
-   * update would, and its condition keeps the author check in the write itself. With no
-   * changes at all, the item is only read, so `updatedAt` stays.
+   * Changes the item with this uuid if `authorId` wrote it (Prisma sets `updatedAt`) and
+   * returns it. Returns null for someone else's item and for a missing one, including one a
+   * concurrent request deleted: updateMany doesn't throw for a missing row, as update
+   * would, and its condition makes the author check part of the write. With no changes at
+   * all, the item is only read, so `updatedAt` stays.
    */
   async updateOwned(
-    id: number,
+    itemUuid: string,
     authorId: number,
     { title, content }: ItemChanges,
   ): Promise<PublicItem | null> {
-    const where = { id, authorId };
+    const where = { uuid: itemUuid, authorId };
     if (title === undefined && content === undefined) {
       return prisma.item.findFirst({ where, select: publicItemSelect });
     }
@@ -76,11 +65,12 @@ export class ItemRepository {
   }
 
   /**
-   * Deletes the author's item. Returns false if it was already gone, e.g. after a
-   * concurrent delete: deleteMany doesn't throw for a missing row, as delete would.
+   * Deletes the item with this uuid if `authorId` wrote it. Returns false for someone
+   * else's item and for a missing one, including one a concurrent request deleted first:
+   * deleteMany doesn't throw for a missing row, as delete would.
    */
-  async deleteOwned(id: number, authorId: number): Promise<boolean> {
-    const { count } = await prisma.item.deleteMany({ where: { id, authorId } });
+  async deleteOwned(itemUuid: string, authorId: number): Promise<boolean> {
+    const { count } = await prisma.item.deleteMany({ where: { uuid: itemUuid, authorId } });
     return count === 1;
   }
 }

@@ -7,7 +7,7 @@ import { ExpressTemplateService } from '@tsoa/runtime/express';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { UserController } from './../controllers/user.controller';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-import { ItemsController } from './../controllers/item.controller';
+import { ItemController } from './../controllers/item.controller';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { AuthController } from './../controllers/auth.controller';
 import { expressAuthentication } from './../middlewares/tsoaAuth';
@@ -225,23 +225,23 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsItemsController_listItems: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsItemController_listItems: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/items',
             authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(ItemsController)),
-            ...(fetchMiddlewares<RequestHandler>(ItemsController.prototype.listItems)),
+            ...(fetchMiddlewares<RequestHandler>(ItemController)),
+            ...(fetchMiddlewares<RequestHandler>(ItemController.prototype.listItems)),
 
-            async function ItemsController_listItems(request: ExRequest, response: ExResponse, next: any) {
+            async function ItemController_listItems(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsItemsController_listItems, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsItemController_listItems, request, response, next });
 
-                const controller = new ItemsController();
+                const controller = new ItemController();
 
               await templateService.apiHandler({
                 methodName: 'listItems',
@@ -256,24 +256,24 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsItemsController_createItem: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsItemController_createItem: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
                 body: {"in":"body","name":"body","required":true,"ref":"ItemCreateRequest"},
         };
         app.post('/items',
             authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(ItemsController)),
-            ...(fetchMiddlewares<RequestHandler>(ItemsController.prototype.createItem)),
+            ...(fetchMiddlewares<RequestHandler>(ItemController)),
+            ...(fetchMiddlewares<RequestHandler>(ItemController.prototype.createItem)),
 
-            async function ItemsController_createItem(request: ExRequest, response: ExResponse, next: any) {
+            async function ItemController_createItem(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsItemsController_createItem, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsItemController_createItem, request, response, next });
 
-                const controller = new ItemsController();
+                const controller = new ItemController();
 
               await templateService.apiHandler({
                 methodName: 'createItem',
@@ -288,24 +288,24 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsItemsController_getItem: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsItemController_getItem: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
                 itemUuid: {"in":"path","name":"itemUuid","required":true,"dataType":"string"},
         };
         app.get('/items/:itemUuid',
             authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(ItemsController)),
-            ...(fetchMiddlewares<RequestHandler>(ItemsController.prototype.getItem)),
+            ...(fetchMiddlewares<RequestHandler>(ItemController)),
+            ...(fetchMiddlewares<RequestHandler>(ItemController.prototype.getItem)),
 
-            async function ItemsController_getItem(request: ExRequest, response: ExResponse, next: any) {
+            async function ItemController_getItem(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsItemsController_getItem, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsItemController_getItem, request, response, next });
 
-                const controller = new ItemsController();
+                const controller = new ItemController();
 
               await templateService.apiHandler({
                 methodName: 'getItem',
@@ -320,25 +320,25 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsItemsController_updateItem: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsItemController_updateItem: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
                 itemUuid: {"in":"path","name":"itemUuid","required":true,"dataType":"string"},
                 body: {"in":"body","name":"body","required":true,"ref":"ItemUpdateRequest"},
         };
         app.patch('/items/:itemUuid',
             authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(ItemsController)),
-            ...(fetchMiddlewares<RequestHandler>(ItemsController.prototype.updateItem)),
+            ...(fetchMiddlewares<RequestHandler>(ItemController)),
+            ...(fetchMiddlewares<RequestHandler>(ItemController.prototype.updateItem)),
 
-            async function ItemsController_updateItem(request: ExRequest, response: ExResponse, next: any) {
+            async function ItemController_updateItem(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsItemsController_updateItem, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsItemController_updateItem, request, response, next });
 
-                const controller = new ItemsController();
+                const controller = new ItemController();
 
               await templateService.apiHandler({
                 methodName: 'updateItem',
@@ -353,24 +353,24 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsItemsController_deleteItem: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsItemController_deleteItem: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
                 itemUuid: {"in":"path","name":"itemUuid","required":true,"dataType":"string"},
         };
         app.delete('/items/:itemUuid',
             authenticateMiddleware([{"jwt":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(ItemsController)),
-            ...(fetchMiddlewares<RequestHandler>(ItemsController.prototype.deleteItem)),
+            ...(fetchMiddlewares<RequestHandler>(ItemController)),
+            ...(fetchMiddlewares<RequestHandler>(ItemController.prototype.deleteItem)),
 
-            async function ItemsController_deleteItem(request: ExRequest, response: ExResponse, next: any) {
+            async function ItemController_deleteItem(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsItemsController_deleteItem, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsItemController_deleteItem, request, response, next });
 
-                const controller = new ItemsController();
+                const controller = new ItemController();
 
               await templateService.apiHandler({
                 methodName: 'deleteItem',
