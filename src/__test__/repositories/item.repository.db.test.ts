@@ -46,8 +46,8 @@ describe('ItemRepository', () => {
     expect(items.map((i) => Object.keys(i).sort())).toEqual([PUBLIC_ITEM_KEYS, PUBLIC_ITEM_KEYS]);
   });
 
-  describe('findOwned and findOwnedId', () => {
-    it('find the author’s item by uuid in either case', async () => {
+  describe('findOwned', () => {
+    it('finds the author’s item by uuid in either case', async () => {
       const item = await seedItem(alice);
 
       expect(await itemRepository.findOwned(item.uuid.toUpperCase(), alice.id)).toEqual({
@@ -57,24 +57,23 @@ describe('ItemRepository', () => {
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
       });
-      expect(await itemRepository.findOwnedId(item.uuid.toUpperCase(), alice.id)).toBe(item.id);
     });
 
-    it('return null for someone else’s item and for a missing one', async () => {
+    it('returns null for someone else’s item and for a missing one', async () => {
       const bobs = await seedItem(bob);
 
       expect(await itemRepository.findOwned(bobs.uuid, alice.id)).toBeNull();
       expect(await itemRepository.findOwned(UNKNOWN_UUID, alice.id)).toBeNull();
-      expect(await itemRepository.findOwnedId(bobs.uuid, alice.id)).toBeNull();
-      expect(await itemRepository.findOwnedId(UNKNOWN_UUID, alice.id)).toBeNull();
     });
   });
 
   describe('updateOwned', () => {
-    it('changes only the given fields and raises updatedAt', async () => {
+    it('changes only the given fields and raises updatedAt, by uuid in either case', async () => {
       const item = await seedItem(alice, { content: 'Kept', updatedAt: LONG_AGO });
 
-      const updated = await itemRepository.updateOwned(item.id, alice.id, { title: 'New' });
+      const updated = await itemRepository.updateOwned(item.uuid.toUpperCase(), alice.id, {
+        title: 'New',
+      });
 
       expect(updated).toMatchObject({ uuid: item.uuid, title: 'New', content: 'Kept' });
       expect(updated!.updatedAt.getTime()).toBeGreaterThan(LONG_AGO.getTime());
@@ -83,7 +82,7 @@ describe('ItemRepository', () => {
     it('only reads the item when there is nothing to change', async () => {
       const item = await seedItem(alice, { updatedAt: LONG_AGO });
 
-      const read = await itemRepository.updateOwned(item.id, alice.id, {});
+      const read = await itemRepository.updateOwned(item.uuid, alice.id, {});
 
       expect(read).toMatchObject({ uuid: item.uuid, title: item.title, updatedAt: LONG_AGO });
     });
@@ -94,15 +93,16 @@ describe('ItemRepository', () => {
     ])('returns null %s for someone else’s item and changes nothing', async (_label, changes) => {
       const bobs = await seedItem(bob);
 
-      expect(await itemRepository.updateOwned(bobs.id, alice.id, changes)).toBeNull();
+      expect(await itemRepository.updateOwned(bobs.uuid, alice.id, changes)).toBeNull();
       expect(await prisma.item.findUnique({ where: { id: bobs.id } })).toEqual(bobs);
     });
 
-    it('returns null for an item deleted meanwhile', async () => {
+    it('returns null for a missing item, such as one deleted meanwhile', async () => {
       const item = await seedItem(alice);
       await prisma.item.delete({ where: { id: item.id } });
 
-      expect(await itemRepository.updateOwned(item.id, alice.id, { title: 'New' })).toBeNull();
+      expect(await itemRepository.updateOwned(item.uuid, alice.id, { title: 'New' })).toBeNull();
+      expect(await itemRepository.updateOwned(UNKNOWN_UUID, alice.id, { title: 'New' })).toBeNull();
     });
   });
 
@@ -111,9 +111,10 @@ describe('ItemRepository', () => {
       const item = await seedItem(alice);
       const bobs = await seedItem(bob);
 
-      expect(await itemRepository.deleteOwned(bobs.id, alice.id)).toBe(false);
-      expect(await itemRepository.deleteOwned(item.id, alice.id)).toBe(true);
-      expect(await itemRepository.deleteOwned(item.id, alice.id)).toBe(false);
+      expect(await itemRepository.deleteOwned(bobs.uuid, alice.id)).toBe(false);
+      expect(await itemRepository.deleteOwned(UNKNOWN_UUID, alice.id)).toBe(false);
+      expect(await itemRepository.deleteOwned(item.uuid.toUpperCase(), alice.id)).toBe(true);
+      expect(await itemRepository.deleteOwned(item.uuid, alice.id)).toBe(false);
       expect((await prisma.item.findMany()).map((i) => i.id)).toEqual([bobs.id]);
     });
   });

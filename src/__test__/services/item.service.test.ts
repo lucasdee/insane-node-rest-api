@@ -8,7 +8,6 @@ vi.mock('../../repositories/item.repository', () => ({
     listByAuthor: vi.fn(),
     create: vi.fn(),
     findOwned: vi.fn(),
-    findOwnedId: vi.fn(),
     updateOwned: vi.fn(),
     deleteOwned: vi.fn(),
   },
@@ -66,28 +65,16 @@ describe('ItemService.getItem', () => {
 });
 
 describe('ItemService.updateItem', () => {
-  it('checks ownership, then changes the item by its internal id', async () => {
-    items.findOwnedId.mockResolvedValue(3);
+  it('changes the caller’s item', async () => {
     items.updateOwned.mockResolvedValue({ ...publicItem, title: 'New' });
 
     const item = await itemService.updateItem('item-uuid', { title: 'New' }, 7);
 
     expect(item.title).toBe('New');
-    expect(items.findOwnedId).toHaveBeenCalledWith('item-uuid', 7);
-    expect(items.updateOwned).toHaveBeenCalledWith(3, 7, { title: 'New' });
+    expect(items.updateOwned).toHaveBeenCalledWith('item-uuid', 7, { title: 'New' });
   });
 
-  it('refuses an item the caller doesn’t own before changing anything', async () => {
-    items.findOwnedId.mockResolvedValue(null);
-
-    await expect(itemService.updateItem('item-uuid', { title: 'New' }, 7)).rejects.toEqual(
-      new ForbiddenError(NO_ACCESS),
-    );
-    expect(items.updateOwned).not.toHaveBeenCalled();
-  });
-
-  it('answers as for a missing item when it was deleted after the check', async () => {
-    items.findOwnedId.mockResolvedValue(3);
+  it('answers an item the caller doesn’t own, or a missing one, with a 403', async () => {
     items.updateOwned.mockResolvedValue(null);
 
     await expect(itemService.updateItem('item-uuid', { title: 'New' }, 7)).rejects.toEqual(
@@ -97,26 +84,15 @@ describe('ItemService.updateItem', () => {
 });
 
 describe('ItemService.deleteItem', () => {
-  it('checks ownership, then deletes the item by its internal id', async () => {
-    items.findOwnedId.mockResolvedValue(3);
+  it('deletes the caller’s item', async () => {
     items.deleteOwned.mockResolvedValue(true);
 
     await itemService.deleteItem('item-uuid', 7);
 
-    expect(items.deleteOwned).toHaveBeenCalledWith(3, 7);
+    expect(items.deleteOwned).toHaveBeenCalledWith('item-uuid', 7);
   });
 
-  it('refuses an item the caller doesn’t own before deleting anything', async () => {
-    items.findOwnedId.mockResolvedValue(null);
-
-    await expect(itemService.deleteItem('item-uuid', 7)).rejects.toEqual(
-      new ForbiddenError(NO_ACCESS),
-    );
-    expect(items.deleteOwned).not.toHaveBeenCalled();
-  });
-
-  it('answers as for a missing item when a concurrent delete removed it first', async () => {
-    items.findOwnedId.mockResolvedValue(3);
+  it('answers an item the caller doesn’t own, or a missing one, with a 403', async () => {
     items.deleteOwned.mockResolvedValue(false);
 
     await expect(itemService.deleteItem('item-uuid', 7)).rejects.toEqual(

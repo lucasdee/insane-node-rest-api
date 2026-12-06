@@ -19,7 +19,7 @@ import { Item, ItemCreateRequest, ItemUpdateRequest } from '../dtos/item.dto';
 
 @Route('items')
 @Tags('Items')
-export class ItemsController extends Controller {
+export class ItemController extends Controller {
   /** Lists your items, newest first. */
   @Get('')
   @Security('jwt')

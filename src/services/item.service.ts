@@ -16,18 +16,12 @@ const toItem = (item: PublicItem): Item => ({
   updatedAt: item.updatedAt,
 });
 
+/**
+ * Every method looks up items by uuid together with the caller as author, in the same query
+ * that reads or writes them. Someone else's item and a missing one are both "not found", so
+ * they get the same 403, and nothing else is checked before access.
+ */
 export class ItemService {
-  /**
-   * The internal id of the caller's item. Someone else's item gets the same 403 as a
-   * missing one. Check this before anything else, so that callers without access learn
-   * nothing from later checks either.
-   */
-  private async requireOwnItem(itemUuid: string, userId: number): Promise<number> {
-    const id = await itemRepository.findOwnedId(itemUuid, userId);
-    if (id === null) throw new ForbiddenError(NO_ACCESS);
-    return id;
-  }
-
   /** The caller's items, newest first. */
   async listItems(userId: number): Promise<Item[]> {
     return (await itemRepository.listByAuthor(userId)).map(toItem);
@@ -45,17 +39,16 @@ export class ItemService {
 
   /** Changes the caller's item; fields left out stay as they are. */
   async updateItem(itemUuid: string, changes: ItemChanges, userId: number): Promise<Item> {
-    const id = await this.requireOwnItem(itemUuid, userId);
-    const item = await itemRepository.updateOwned(id, userId, changes);
-    // Deleted since the check: the same answer as for a missing item.
+    const item = await itemRepository.updateOwned(itemUuid, userId, changes);
     if (!item) throw new ForbiddenError(NO_ACCESS);
     return toItem(item);
   }
 
+  /** Deletes the caller's item. Of two deletes at once, the one that finds it gone gets a 403. */
   async deleteItem(itemUuid: string, userId: number): Promise<void> {
-    const id = await this.requireOwnItem(itemUuid, userId);
-    // Two deletes at once both pass the check; the one that finds the item gone gets a 403.
-    if (!(await itemRepository.deleteOwned(id, userId))) throw new ForbiddenError(NO_ACCESS);
+    if (!(await itemRepository.deleteOwned(itemUuid, userId))) {
+      throw new ForbiddenError(NO_ACCESS);
+    }
   }
 }
 

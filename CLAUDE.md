@@ -65,7 +65,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 **Item access**
 
-- Someone else's item gets the same `403 "Item not found or you do not have access to it"` as an item that doesn't exist, so uuids can't be probed. Check ownership before anything else (`ItemService.requireOwnItem`), so callers without access learn nothing from later checks either. Keep this when adding data that can be shared.
+- Someone else's item gets the same `403 "Item not found or you do not have access to it"` as an item that doesn't exist, so uuids can't be probed. The owner check is part of each query: items are looked up by `{ uuid, authorId }`, in the read or write itself (`ItemRepository`), so there is nothing to check first. When you add data that can be shared, or checks that run before the write, check access first and answer missing and forbidden alike, so callers without access learn nothing from the later checks.
 
 **Users and text**
 
